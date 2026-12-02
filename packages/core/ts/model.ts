@@ -9,7 +9,22 @@
  * This interface was referenced by `Site`'s JSON-Schema
  * via the `definition` "PageKind".
  */
-export type PageKind = 'home' | 'document' | 'entry_point' | 'folder' | 'decisions' | 'decision';
+export type PageKind =
+  | 'home'
+  | 'document'
+  | 'what_it_does'
+  | 'how_its_built'
+  | 'entry_point'
+  | 'area'
+  | 'feature'
+  | 'by_tag'
+  | 'code_reference'
+  | 'code_folder'
+  | 'steps'
+  | 'fixture'
+  | 'decisions'
+  | 'decision'
+  | 'about';
 /**
  * A block of a page, in reading order.
  *
@@ -21,10 +36,13 @@ export type Block =
   | MetaBlock
   | MarkdownBlock
   | LabelBlock
+  | ParagraphBlock
   | StepsBlock
   | ExamplesBlock
+  | EntriesBlock
+  | CardsBlock
+  | FixturesBlock
   | DefinitionBlock
-  | FixtureBlock
   | ApiBlock
   | DecisionBlock
   | LinksBlock;
@@ -58,8 +76,22 @@ export interface Site {
    * Version of this format. It changes when the model changes in a way renderers must follow.
    */
   format: number;
+  generated: Generated;
   pages: Page[];
   nav: NavItem[];
+}
+/**
+ * When and from what the site was generated.
+ */
+export interface Generated {
+  /**
+   * The day the pages were written, `YYYY-MM-DD`.
+   */
+  date: string;
+  /**
+   * The commit checked out, when the project is a Git repository.
+   */
+  commit?: string | null;
 }
 /**
  * One page.
@@ -76,6 +108,10 @@ export interface Page {
   id: string;
   title: string;
   kind: PageKind;
+  /**
+   * The file the page mostly comes from, relative to the project root.
+   */
+  source?: string | null;
   blocks: Block[];
 }
 /**
@@ -160,6 +196,13 @@ export interface LabelBlock {
   text: string;
 }
 /**
+ * A paragraph of generated text.
+ */
+export interface ParagraphBlock {
+  type: 'paragraph';
+  text: Inline[];
+}
+/**
  * Steps, one per line.
  */
 export interface StepsBlock {
@@ -179,9 +222,9 @@ export interface StepLine {
   keyword: string;
   text: Inline[];
   /**
-   * The anchor of its definition in the Steps section, when it has one.
+   * Its step definition, when it has one.
    */
-  definition?: string | null;
+  definition?: Target | null;
   argument?: StepArgument | null;
 }
 export interface DocStringArgument {
@@ -194,12 +237,72 @@ export interface DataTableArgument {
   rows: string[][];
 }
 /**
- * One Examples block of a Scenario Outline, collapsed, with each row written out.
+ * One Examples block of a Scenario Outline: its title, and its table as Gherkin has it.
  */
 export interface ExamplesBlock {
   type: 'examples';
   title: string;
-  rows: StepLine[][];
+  header: string[];
+  rows: string[][];
+}
+/**
+ * A list of pages or places, each with a one-line summary.
+ */
+export interface EntriesBlock {
+  type: 'entries';
+  items: Entry[];
+}
+/**
+ * One item of a list of entries or cards.
+ *
+ * This interface was referenced by `Site`'s JSON-Schema
+ * via the `definition` "Entry".
+ */
+export interface Entry {
+  title: Inline[];
+  /**
+   * A sentence the project wrote about it, such as the first one of its README.
+   */
+  summary?: string | null;
+}
+/**
+ * The same as entries, shown as cards, as on the home page.
+ */
+export interface CardsBlock {
+  type: 'cards';
+  items: Entry[];
+}
+/**
+ * The fixtures scenarios start from, each with what it is built from nested beneath.
+ */
+export interface FixturesBlock {
+  type: 'fixtures';
+  items: FixtureLine[];
+}
+/**
+ * A fixture in a "How it's tested" list.
+ *
+ * This interface was referenced by `Site`'s JSON-Schema
+ * via the `definition` "FixtureLine".
+ */
+export interface FixtureLine {
+  name: string;
+  /**
+   * Its page, or a library's documentation for it.
+   */
+  target?: Target | null;
+  /**
+   * The first sentence of its doc comment.
+   */
+  summary?: string | null;
+  /**
+   * The library that provides it, such as `pytest`.
+   */
+  library?: string | null;
+  /**
+   * The fixtures it is built from.
+   */
+  children: FixtureLine[];
 }
 /**
  * A step definition, in the Steps section.
@@ -211,17 +314,6 @@ export interface DefinitionBlock {
   expression: string;
   meta: Inline[][];
   doc?: string | null;
-}
-/**
- * A fixture, in the Fixtures section.
- */
-export interface FixtureBlock {
-  type: 'fixture';
-  id: string;
-  name: string;
-  meta: Inline[][];
-  doc?: string | null;
-  used_by: Inline[][];
 }
 /**
  * The folder's API, rendered by the language's documentation tool.
@@ -285,4 +377,20 @@ export interface NavItem {
    * Shown greyed out, as superseded decision records are.
    */
   muted: boolean;
+}
+/**
+ * When and from what the site was generated, for the line every page ends with.
+ *
+ * This interface was referenced by `Site`'s JSON-Schema
+ * via the `definition` "Generated".
+ */
+export interface Generated1 {
+  /**
+   * The day the pages were written, `YYYY-MM-DD`.
+   */
+  date: string;
+  /**
+   * The commit checked out, when the project is a Git repository.
+   */
+  commit?: string | null;
 }

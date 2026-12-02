@@ -9,7 +9,8 @@ export default defineConfig({
     kanon({
       include: ['core/compatibility/features/*.feature'],
       steps: ['tests/steps.ts'],
-      skip: ['@python'],
+      // Jest has no fixtures of its own, so the scenarios about fixtures run with vitest only.
+      skip: process.env.KANON_RUNNER === 'jest' ? ['@python', '@fixtures'] : ['@python'],
     }),
   ],
   test: { testTimeout: 60_000, exclude: ['core/compatibility/features/*-python.feature'] },

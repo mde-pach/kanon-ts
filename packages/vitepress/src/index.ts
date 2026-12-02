@@ -8,6 +8,9 @@ import { dirname, join, posix } from 'node:path';
 import type {
   ApiModule,
   Block,
+  Entry,
+  FixtureLine,
+  Generated,
   Inline,
   NavItem,
   Page,
@@ -30,9 +33,12 @@ export interface Options extends Config {
   root?: string;
 }
 
-const FORMAT = 1;
+const FORMAT = 2;
 
 const STYLESHEET = `
+.vp-doc .kanon-cards ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: 12px; }
+.vp-doc .kanon-cards li { margin: 0; background: var(--vp-c-bg-soft); border-radius: 12px; padding: 14px 18px; }
+.VPNavBarMenu .VPNavBarMenuLink:last-child { margin-left: 8px; padding-left: 16px; border-left: 1px solid var(--vp-c-divider); }
 .vp-doc .kanon-meta { font-size: 0.85em; color: var(--vp-c-text-2); margin-top: -0.6em; }
 .vp-doc .kanon-meta p { margin: 0 0 1em; }
 .vp-doc .kanon-label { font-size: 0.85em; font-weight: 700; color: var(--vp-c-text-2); }
@@ -194,7 +200,7 @@ function steps(pageId: string, lines: StepLine[]): string {
   return lines
     .map((step) => {
       let text = inlines(pageId, step.text);
-      if (step.definition) text = `[${text}](#${step.definition})`;
+      if (step.definition) text = `[${text}](${markdownLink(pageId, step.definition)})`;
       return `- **${escape(step.keyword)}** ${text}\n${argument(step.argument)}\n`;
     })
     .join('');
@@ -202,53 +208,79 @@ function steps(pageId: string, lines: StepLine[]): string {
 
 const README_LINK = /\]\(([^)#\s]+)(#[^)\s]*)?\)/g;
 
-/** Points links to a README at the page it gives a title to: Home, or its folder's page. */
-function readmeLinks(pageId: string, text: string, ids: Set<string>): string {
+/** Points links to a README at the page it opens: Home, or its folder's area page. */
+function readmeLinks(page: Page, text: string, ids: Set<string>): string {
+  const base = posix.dirname(page.source ?? page.id);
+  const here = posix.dirname(page.id);
   return text.replace(README_LINK, (match, target: string, anchor: string | undefined) => {
     if (target.includes('://') || !target.endsWith('README.md')) return match;
-    const here = posix.dirname(pageId);
-    const folder = posix.dirname(posix.normalize(posix.join(here, target)));
-    const page = folder === '.' ? 'index' : `${folder}/index`;
-    if (!ids.has(page)) return match;
-    return `](${posix.relative(here, page)}.md${anchor ?? ''})`;
+    const folder = posix.dirname(posix.normalize(posix.join(base, target)));
+    const candidates = folder === '.' ? ['index'] : [`how-its-built/${folder}/index`, `what-it-does/${folder}/index`, `${folder}/index`];
+    const found = candidates.find((candidate) => ids.has(candidate));
+    if (!found) return match;
+    return `](${posix.relative(here, found)}.md${anchor ?? ''})`;
   });
+}
+
+function entries(pageId: string, items: Entry[]): string {
+  return `${items.map((item) => `- **${inlines(pageId, item.title)}**${item.summary ? `  \n  ${item.summary}` : ''}\n`).join('')}\n`;
+}
+
+function fixtureList(pageId: string, items: FixtureLine[], depth = 0): string {
+  return items
+    .map((item) => {
+      const name = code(item.name);
+      let text = item.target ? `[${name}](${markdownLink(pageId, item.target)})` : name;
+      if (item.library) text += ` (${escape(item.library)})`;
+      if (item.summary) text += `: ${item.summary}`;
+      return `${'  '.repeat(depth)}- ${text}\n${fixtureList(pageId, item.children, depth + 1)}`;
+    })
+    .join('');
+}
+
+function table(header: string[], rows: string[][]): string {
+  const row = (cells: string[]) => `| ${cells.map(escape).join(' | ')} |\n`;
+  return `${row(header)}| ${header.map(() => '---').join(' | ')} |\n${rows.map(row).join('')}`;
+}
+
+function provenance(page: Page, generated: Generated): string {
+  const parts = [`Generated on ${generated.date}${generated.commit ? ` from commit ${code(generated.commit)}` : ''}`];
+  if (page.source) parts.push(`source ${code(page.source)}`);
+  return `\n---\n\n${classed('kanon-meta', parts.join(' · '))}`;
 }
 
 function definitionHeading(id: string, keyword: string, html: string, title: string): string {
   return heading(3, id, `<span class="kanon-keyword">${escapeHtml(keyword)}</span> ${html}`, `${keyword} ${title}`, false);
 }
 
-function usedBy(items: Inline[][]): Inline[] {
-  return [{ type: 'text', text: 'Used by ' }, ...items.flatMap((item, index): Inline[] => (index ? [{ type: 'text', text: ', ' }, ...item] : item))];
-}
-
-function block(pageId: string, item: Block, ids: Set<string>, api: Map<string, string>): string {
+function block(page: Page, item: Block, ids: Set<string>, api: Map<string, string>): string {
+  const pageId = page.id;
   switch (item.type) {
     case 'heading':
       return heading(item.level, item.id, htmlInlines(pageId, item.text), plain(item.text), item.toc);
     case 'meta':
       return meta(pageId, item.items);
     case 'markdown':
-      return `${readmeLinks(pageId, item.text.trim(), ids)}\n\n`;
+      return `${readmeLinks(page, item.text.trim(), ids)}\n\n`;
     case 'label':
       return classed('kanon-label', escape(item.text));
     case 'steps':
       return steps(pageId, item.steps);
+    case 'paragraph':
+      return `${inlines(pageId, item.text)}\n\n`;
     case 'examples':
-      // An HTML comment between rows keeps each row its own list.
-      return `::: details ${item.title}\n\n${item.rows.map((row) => steps(pageId, row)).join('<!-- -->\n\n')}:::\n\n`;
+      return `${classed('kanon-label', escape(item.title))}${table(item.header, item.rows)}\n`;
+    case 'entries':
+      return entries(pageId, item.items);
+    case 'cards':
+      return `<div class="kanon-cards">\n\n${entries(pageId, item.items)}</div>\n\n`;
+    case 'fixtures':
+      return `${fixtureList(pageId, item.items)}\n`;
     case 'definition':
       return (
         definitionHeading(item.id, item.keyword, `<code>${escapeHtml(item.expression)}</code>`, item.expression) +
         (item.meta.length ? meta(pageId, item.meta) : '') +
         (item.doc ? `${item.doc.trim()}\n\n` : '')
-      );
-    case 'fixture':
-      return (
-        definitionHeading(item.id, 'fixture', escapeHtml(item.name), item.name) +
-        (item.meta.length ? meta(pageId, item.meta) : '') +
-        (item.doc ? `${item.doc.trim()}\n\n` : '') +
-        (item.used_by.length ? meta(pageId, [usedBy(item.used_by)]) : '')
       );
     case 'api':
       return item.modules
@@ -275,20 +307,21 @@ function block(pageId: string, item: Block, ids: Set<string>, api: Map<string, s
  * @param page - The page, as in `pages.json`.
  * @param ids - Every page id of the site, to point README links at their pages.
  * @param api - The TypeDoc Markdown of each TypeScript module, by file.
+ * @param generated - When and from which commit the site was generated, for the page's last line.
  * @returns The page's Markdown.
  * @internal
  */
-export function render(page: Page, ids = new Set<string>(), api = new Map<string, string>()): string {
+export function render(page: Page, ids: Set<string>, api: Map<string, string>, generated: Generated): string {
   const title = page.kind === 'home' || page.kind === 'document' ? '' : `# ${escape(page.title)}\n\n`;
   const body = page.blocks
     .map((item, index) => {
       const next = page.blocks[index + 1];
       // An API section with nothing TypeDoc could document is left out with its heading.
-      const emptyApi = next?.type === 'api' && !block(page.id, next, ids, api);
+      const emptyApi = next?.type === 'api' && !block(page, next, ids, api);
       if (item.type === 'heading' && item.id === 'api' && emptyApi) return '';
-      return block(page.id, item, ids, api);
+      return block(page, item, ids, api);
     })
-    .join('');
+    .join('') + provenance(page, generated);
   // Generated text may hold `{{`, which Vue would read as an expression.
   return `---\ntitle: ${JSON.stringify(page.title)}\n---\n\n:::: v-pre\n\n${title}${body}\n::::\n`;
 }
@@ -395,6 +428,35 @@ function sidebar(items: NavItem[]): DefaultTheme.SidebarItem[] {
   }));
 }
 
+function pagesOf(item: NavItem): string[] {
+  return [...(item.page ? [item.page] : []), ...item.children.flatMap(pagesOf)];
+}
+
+/** The folder every page of a section sits in, such as `/how-its-built/`: its sidebar's key. */
+function sectionFolder(item: NavItem): string | null {
+  const folders = pagesOf(item).map((id) => id.split('/').slice(0, -1));
+  const [first, ...others] = folders;
+  if (!first) return null;
+  let length = first.length;
+  for (const folder of others) {
+    let shared = 0;
+    while (shared < length && folder[shared] === first[shared]) shared++;
+    length = shared;
+  }
+  return length ? `/${first.slice(0, length).join('/')}/` : null;
+}
+
+/** One sidebar per section, as VitePress keys them by path: a section's pages show its own. */
+function sidebars(sections: NavItem[]): DefaultTheme.SidebarMulti {
+  const out: DefaultTheme.SidebarMulti = {};
+  for (const item of sections) {
+    const folder = sectionFolder(item);
+    if (!folder || item.children.length === 0) continue;
+    out[folder] = item.page ? [{ text: item.title, link: link(item.page), items: sidebar(item.children) }] : sidebar(item.children);
+  }
+  return out;
+}
+
 function firstPage(item: NavItem): string | null {
   if (item.page) return item.page;
   for (const child of item.children) {
@@ -429,7 +491,7 @@ export async function kanon(options: Options = {}): Promise<Config> {
   for (const page of site.pages) {
     const file = join(sourceFolder, `${page.id}.md`);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, render(page, ids, api));
+    writeFileSync(file, render(page, ids, api, site.generated));
   }
   const sections = site.nav.filter((item) => item.page !== 'index');
   const head: HeadConfig[] = [...(rest.head ?? []), ['style', {}, STYLESHEET]];
@@ -444,7 +506,7 @@ export async function kanon(options: Options = {}): Promise<Config> {
         const page = firstPage(item);
         return page ? [{ text: item.title, link: link(page) }] : [];
       }),
-      sidebar: sidebar(sections),
+      sidebar: sidebars(sections),
       ...rest.themeConfig,
     },
   };

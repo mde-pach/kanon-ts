@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from '@kanon/core/cli';
-import type { Block, Inline, Page, Site, StepLine } from '@kanon/core/model';
+import type { Block, FixtureLine, Inline, Page, Site, StepLine } from '@kanon/core/model';
 import { createBdd } from '@kanon/vitest';
 import { test } from 'vitest';
 
@@ -32,6 +32,7 @@ interface Sample {
 }
 
 const it = test.extend<{ sample: Sample }>({
+  /** An empty sample project folder, removed after the scenario. */
   // vitest reads a fixture's dependencies from its first parameter, which must be destructured.
   // eslint-disable-next-line no-empty-pattern
   sample: async ({}, use) => {
@@ -138,6 +139,40 @@ Given('step definitions in {string}:', ({ sample }, folder: string, table: strin
   }
   sample.write(stepsFile(sample, folder), code(lines.join('')));
 });
+
+Given('a fixture {string} in {string} documented {string}', ({ sample }, name: string, folder: string, doc: string) => {
+  sample.write(
+    `${folder}/fixtures_${name}.ts`,
+    `import { test } from 'vitest';
+
+export const it = test.extend<{ ${name}: string[] }>({
+  /** ${doc} */
+  // eslint-disable-next-line no-empty-pattern
+  ${name}: async ({}, use) => {
+    await use([]);
+  },
+});
+`,
+  );
+});
+
+Given(
+  'a step definition {string} in {string} that uses the fixture {string}',
+  ({ sample }, expression: string, folder: string, fixture: string) => {
+    sample.write(
+      `${folder}/steps_${fixture}.ts`,
+      `import { createBdd } from '@kanon/vitest';
+import { it } from './fixtures_${fixture}';
+
+const { Given } = createBdd(it);
+
+Given(${JSON.stringify(expression)}, ({ ${fixture} }) => {
+  if (${fixture}.length !== 0) throw new Error('not empty');
+});
+`,
+    );
+  },
+);
 
 Given(
   'a step definition {string} in {string} that connects to {string}',
@@ -298,11 +333,11 @@ function model(sample: Sample): Site {
   return JSON.parse(readFileSync(join(sample.root, '.kanon', 'pages.json'), 'utf8')) as Site;
 }
 
-function modelPage(sample: Sample, id: string): Page {
-  const pages = model(sample).pages;
-  const found = pages.find((page) => page.id === id);
-  if (!found) throw new Error(`no page ${id} in ${pages.map((page) => page.id).join(', ')}`);
-  return found;
+function modelPage(sample: Sample, title: string): Page {
+  const pages = model(sample).pages.filter((page) => page.title === title);
+  const [only] = pages;
+  if (pages.length !== 1 || !only) throw new Error(`no single page ${title} in ${model(sample).pages.map((page) => page.title).join(', ')}`);
+  return only;
 }
 
 function plain(inlines: Inline[]): string {
@@ -332,27 +367,67 @@ function stepLines(steps: StepLine[]): string[] {
   });
 }
 
+function fixtureLines(items: FixtureLine[], depth = 0): string[] {
+  return items.flatMap((item) => {
+    const name = item.library ? `${item.name} (${item.library})` : item.name;
+    const line = `${'  '.repeat(depth)}- ${name}${item.summary ? `: ${item.summary}` : ''}`;
+    return [line, ...fixtureLines(item.children, depth + 1)];
+  });
+}
+
 function isHeading(block: Block | undefined, text: string): boolean {
   return block?.type === 'heading' && plain(block.text) === text;
 }
 
-Then('the page {string} shows the scenario {string}:', ({ sample }, id: string, name: string, expected: string) => {
-  const blocks = modelPage(sample, id).blocks;
+Then('the page {string} shows the scenario {string}:', ({ sample }, title: string, name: string, expected: string) => {
+  const blocks = modelPage(sample, title).blocks;
   const index = blocks.findIndex((block) => isHeading(block, name));
-  if (index === -1) throw new Error(`no scenario ${name} on ${id}`);
+  if (index === -1) throw new Error(`no scenario ${name} on ${title}`);
   const steps = blocks.slice(index + 1).find((block) => block.type === 'steps');
   equal(stepLines(steps?.type === 'steps' ? steps.steps : []).join('\n'), expected);
 });
 
-Then('the page {string} shows the text {string}', ({ sample }, id: string, text: string) => {
-  const blocks = modelPage(sample, id).blocks;
+Then('the page {string} shows the text {string}', ({ sample }, title: string, text: string) => {
+  const blocks = modelPage(sample, title).blocks;
   if (!blocks.some((block) => block.type === 'markdown' && block.text.includes(text))) {
-    throw new Error(`no text ${text} on ${id}`);
+    throw new Error(`no text ${text} on ${title}`);
   }
 });
 
+/** What a page lists: its entries and cards, and its linked headings with the summary under them. */
+function listed(sample: Sample, title: string): [string, string | null][] {
+  const blocks = modelPage(sample, title).blocks;
+  return blocks.flatMap((block, index): [string, string | null][] => {
+    if (block.type === 'entries' || block.type === 'cards') return block.items.map((item) => [plain(item.title), item.summary ?? null]);
+    if (block.type === 'heading' && block.level === 2 && block.text[0]?.type === 'link') {
+      const summary = blocks.slice(index + 1, index + 3).find((next) => next.type === 'markdown');
+      return [[plain(block.text), summary?.type === 'markdown' ? summary.text : null]];
+    }
+    return [];
+  });
+}
+
+Then('the page {string} lists {string}', ({ sample }, title: string, name: string) => {
+  const items = listed(sample, title);
+  if (!items.some(([entry]) => entry === name)) throw new Error(`${title} lists ${JSON.stringify(items)}`);
+});
+
+Then('the page {string} lists {string}: {string}', ({ sample }, title: string, name: string, summary: string) => {
+  const items = listed(sample, title);
+  if (!items.some(([entry, text]) => entry === name && text === summary)) throw new Error(`${title} lists ${JSON.stringify(items)}`);
+});
+
+Then('the page {string} says how it is tested:', ({ sample }, title: string, expected: string) => {
+  const blocks = modelPage(sample, title).blocks;
+  const index = blocks.findIndex((block) => block.type === 'heading' && block.id === 'how-it-s-tested');
+  const paragraph = blocks[index + 1];
+  if (index === -1 || paragraph?.type !== 'paragraph') throw new Error(`${title} does not say how it is tested`);
+  const fixtures = blocks[index + 2];
+  equal([plain(paragraph.text), ...(fixtures?.type === 'fixtures' ? fixtureLines(fixtures.items) : [])].join('\n'), expected);
+});
+
 Then('the decision list shows:', ({ sample }, expected: string) => {
-  const lines = modelPage(sample, 'docs/decisions/index').blocks.flatMap((block) => {
+  const lines = modelPage(sample, 'Decisions').blocks.flatMap((block) => {
     if (block.type !== 'decision') return [];
     const line = [plain(block.title), ...block.meta.map((item) => plain(item))].join(' · ');
     return block.summary ? [line, block.summary] : [line];
@@ -360,12 +435,12 @@ Then('the decision list shows:', ({ sample }, expected: string) => {
   equal(lines.join('\n'), expected);
 });
 
-Then('the page {string} lists the scenario {string} from {string}', ({ sample }, id: string, name: string, source: string) => {
-  const blocks = modelPage(sample, id).blocks;
+Then('the page {string} lists the scenario {string} from {string}', ({ sample }, title: string, name: string, source: string) => {
+  const blocks = modelPage(sample, title).blocks;
   const index = blocks.findIndex((block) => isHeading(block, source));
   const links = blocks[index + 1];
-  if (links?.type !== 'links' || !links.items.some((item) => plain(item).split(' · ')[0] === name)) {
-    throw new Error(`no scenario ${name} from ${source} on ${id}`);
+  if (links?.type !== 'links' || !links.items.some((item) => plain(item) === name)) {
+    throw new Error(`no scenario ${name} from ${source} on ${title}`);
   }
 });
 
@@ -378,8 +453,9 @@ When('the documentation site is built', ({ sample }) => {
   if (completed.status !== 0) throw new Error(`${completed.stdout}${completed.stderr}`);
 });
 
-Then('the site has a page for {string} that reads {string}', ({ sample }, id: string, text: string) => {
-  const file = `${id}.html`;
+Then("the site's page {string} reads {string}", ({ sample }, title: string, text: string) => {
+  const id = modelPage(sample, title).id;
+  const file = id.endsWith('/index') ? `${id.slice(0, -'index'.length)}index.html` : `${id}.html`;
   const html = readFileSync(join(sample.root, '.vitepress', 'dist', file), 'utf8').replace(/<[^>]+>/g, ' ');
   if (!html.includes(text)) throw new Error(`${file} does not read ${text}`);
 });

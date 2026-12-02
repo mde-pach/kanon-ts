@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import type { Pickle } from '@cucumber/messages';
 import { binding } from './binding.js';
 import { parseEnvelopes } from './gherkin.js';
+import { findFixtures } from './fixtures.js';
 import { docComment, type Match } from './port.js';
 import { relativePath, type Project } from './project.js';
 
@@ -123,10 +124,14 @@ export function buildReport(project: Project, folder: string, success: boolean):
   const envelopes: unknown[] = parseEnvelopes(project.root, [...uris].sort());
   envelopes.push(...Object.values(definitions).map((stepDefinition) => ({ stepDefinition })), ...runs);
   envelopes.push({ testRunFinished: { success, timestamp: timestamp() } });
+  const stepInfos = Object.values(steps) as { fixtures: string[] }[];
+  const stepFiles = Object.values(definitions).map((definition) =>
+    join(project.root, (definition as { sourceReference: { uri: string } }).sourceReference.uri),
+  );
   return JSON.stringify({
     messages: envelopes.map((envelope) => JSON.stringify(envelope)).join('\n'),
-    steps: Object.values(steps),
-    fixtures: [],
+    steps: stepInfos,
+    fixtures: findFixtures(project, stepFiles, [...new Set(stepInfos.flatMap((step) => step.fixtures))]),
   });
 }
 

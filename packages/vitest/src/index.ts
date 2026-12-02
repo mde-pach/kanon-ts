@@ -78,8 +78,11 @@ export function kanon(options: Options = {}): Plugin {
       };
     },
     // Added here rather than in `config`, so that `--reporter` on the command line keeps it.
-    configureVitest({ vitest }) {
+    configureVitest({ vitest, defineCacheKeyGenerator }) {
       if (reporter) vitest.config.reporters.push(reporter);
+      // A feature file's module depends on its step files and on these options, which Vitest's
+      // file cache does not know about: it is transformed again on every run.
+      defineCacheKeyGenerator(({ id }) => ((id.split('?')[0] ?? id).endsWith('.feature') ? false : undefined));
     },
     transform(_code, id) {
       const file = id.split('?')[0] ?? id;
