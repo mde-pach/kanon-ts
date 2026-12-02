@@ -16,13 +16,17 @@ export interface Project {
   root: string;
   source: string;
   tests: string;
+  /** Folder the documentation model is written to, relative to the root. */
+  output: string;
+  /** Folder of the decision records, relative to the root. */
+  decisions: string;
   localHosts: string[];
   files: Map<string, TestPlace | null>;
 }
 
 interface ProjectJson {
   root: string;
-  configuration: { source: string; tests: string; local_hosts: string[] };
+  configuration: { source: string; tests: string; local_hosts: string[]; decisions: string; docs: { output: string } };
   files: { path: string; test: { owner: string; level: 'unit' | 'integration' | null } | null }[];
 }
 
@@ -39,6 +43,8 @@ export function load(cwd: string): Project | null {
     root: resolve(data.root),
     source: data.configuration.source,
     tests: data.configuration.tests,
+    output: data.configuration.docs.output,
+    decisions: data.configuration.decisions,
     localHosts: data.configuration.local_hosts,
     files: new Map(data.files.map((file) => [file.path, file.test ? { owner: file.test.owner, level: file.test.level } : null])),
   };

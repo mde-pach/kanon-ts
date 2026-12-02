@@ -235,7 +235,7 @@ When(${JSON.stringify(expression)}, () => {
   },
 );
 
-function testRun(sample: Sample, pages: boolean) {
+function testRun(sample: Sample, pages: boolean, only?: string, saveReport?: string) {
   writeFileSync(sample.log, '');
   if (jest) sample.write('jest.config.mjs', "export default { preset: '@kanon/jest' };\n");
   else sample.write('vitest.config.mjs', "import { kanon } from '@kanon/vitest';\nexport default { plugins: [kanon()] };\n");
@@ -246,9 +246,12 @@ function testRun(sample: Sample, pages: boolean) {
   }
   if (pages) environment.KANON_PAGES = '1';
   else delete environment.KANON_PAGES;
+  if (saveReport) environment.KANON_REPORT = join(sample.root, saveReport);
+  else delete environment.KANON_REPORT;
   const command = jest
     ? [join(modules, 'jest', 'bin', 'jest.js'), '--json', `--outputFile=${report}`]
     : [join(modules, 'vitest', 'vitest.mjs'), 'run', '--reporter=default', '--reporter=json', `--outputFile.json=${report}`];
+  if (only) command.push(only);
   if (jest) environment.NODE_OPTIONS = '--experimental-vm-modules';
   const completed = spawnSync(process.execPath, command, { cwd: sample.root, env: environment, encoding: 'utf8' });
   sample.code = completed.status ?? 1;
@@ -287,15 +290,92 @@ Then('{int} scenario(s) fail(s) because it ran code from {string}', ({ sample },
 
 Then('the steps ran:', ({ sample }, expected: string) => equal(readFileSync(sample.log, 'utf8'), expected));
 
-function page(sample: Sample, path: string): string {
-  return readFileSync(join(sample.root, 'docs/generated', path), 'utf8');
+interface ModelPage {
+  id: string;
+  blocks: Record<string, any>[];
 }
 
-Then('the page {string} holds:', ({ sample }, path: string, expected: string) => {
-  const text = page(sample, path);
-  if (!text.includes(expected)) throw new Error(`Expected to find:\n${expected}\n\nin:\n${text}`);
+function model(sample: Sample): { pages: ModelPage[] } {
+  return JSON.parse(readFileSync(join(sample.root, '.kanon', 'pages.json'), 'utf8'));
+}
+
+function modelPage(sample: Sample, id: string): ModelPage {
+  const found = model(sample).pages.find((page) => page.id === id);
+  if (!found) throw new Error(`no page ${id} in ${model(sample).pages.map((page) => page.id).join(', ')}`);
+  return found;
+}
+
+function plain(inlines: Record<string, any>[]): string {
+  return inlines
+    .map((inline) => {
+      if (inline.type === 'value') return `[${inline.text}]`;
+      if (inline.type === 'placeholder') return `<${inline.name}>`;
+      if (inline.type === 'link') return plain(inline.text);
+      return inline.text;
+    })
+    .join('');
+}
+
+function stepLines(steps: Record<string, any>[]): string[] {
+  return steps.flatMap((step) => {
+    const lines = [`${step.keyword} ${plain(step.text)}`];
+    const argument = step.argument;
+    if (argument?.type === 'doc_string') lines.push(...String(argument.content).split('\n').map((line) => `    ${line}`));
+    else if (argument) lines.push(...(argument.rows as string[][]).map((row) => `    | ${row.join(' | ')} |`));
+    return lines;
+  });
+}
+
+Then('the page {string} shows the scenario {string}:', ({ sample }, id: string, name: string, expected: string) => {
+  const blocks = modelPage(sample, id).blocks;
+  const index = blocks.findIndex((block) => block.type === 'heading' && plain(block.text) === name);
+  if (index === -1) throw new Error(`no scenario ${name} on ${id}`);
+  const steps = blocks.slice(index + 1).find((block) => block.type === 'steps');
+  equal(stepLines(steps?.steps ?? []).join('\n'), expected);
 });
 
-Then('the page {string} is:', ({ sample }, path: string, expected: string) => equal(page(sample, path), expected));
+Then('the page {string} shows the text {string}', ({ sample }, id: string, text: string) => {
+  const blocks = modelPage(sample, id).blocks;
+  if (!blocks.some((block) => block.type === 'markdown' && String(block.text).includes(text))) {
+    throw new Error(`no text ${text} on ${id}`);
+  }
+});
 
-Then('no pages are written', ({ sample }) => check(!existsSync(join(sample.root, 'docs/generated')), sample));
+Then('the decision list shows:', ({ sample }, expected: string) => {
+  const lines = modelPage(sample, 'docs/decisions/index').blocks.flatMap((block) => {
+    if (block.type !== 'decision') return [];
+    const line = [plain(block.title), ...(block.meta as Record<string, any>[][]).map((item) => plain(item))].join(' · ');
+    return block.summary ? [line, block.summary as string] : [line];
+  });
+  equal(lines.join('\n'), expected);
+});
+
+Then('the page {string} lists the scenario {string} from {string}', ({ sample }, id: string, name: string, source: string) => {
+  const blocks = modelPage(sample, id).blocks;
+  const index = blocks.findIndex((block) => block.type === 'heading' && plain(block.text) === source);
+  const links = blocks[index + 1];
+  if (index === -1 || !(links.items as Record<string, any>[][]).some((item) => plain(item).split(' · ')[0] === name)) {
+    throw new Error(`no scenario ${name} from ${source} on ${id}`);
+  }
+});
+
+When('the documentation site is built', ({ sample }) => {
+  sample.write('.vitepress/config.mjs', "import { defineConfig } from 'vitepress';\nimport { kanon } from '@kanon/vitepress';\nexport default defineConfig(await kanon({ title: 'Shop' }));\n");
+  const completed = spawnSync(process.execPath, [join(modules, 'vitepress', 'bin', 'vitepress.js'), 'build'], {
+    cwd: sample.root,
+    encoding: 'utf8',
+  });
+  if (completed.status !== 0) throw new Error(`${completed.stdout}${completed.stderr}`);
+});
+
+Then('the site has a page for {string} that reads {string}', ({ sample }, id: string, text: string) => {
+  const file = `${id}.html`;
+  const html = readFileSync(join(sample.root, '.vitepress', 'dist', file), 'utf8').replace(/<[^>]+>/g, ' ');
+  if (!html.includes(text)) throw new Error(`${file} does not read ${text}`);
+});
+
+When('the tests of {string} run and save their report as {string}', ({ sample }, path: string, name: string) =>
+  testRun(sample, false, path, name),
+);
+
+Then('no pages are written', ({ sample }) => check(!existsSync(join(sample.root, '.kanon', 'pages.json')), sample));

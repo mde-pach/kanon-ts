@@ -37,14 +37,13 @@ jobs:
         working-directory: packages/vitest
         env:
           KANON_PAGES: '1'
-      - uses: astral-sh/setup-uv@v10.4.1
+      - run: bun run build
+        working-directory: packages/vitepress
       - name: Build the site
-        run: uvx --with mkdocs-material --with mkdocs-literate-nav mkdocs build --strict
-        env:
-          DISABLE_MKDOCS_2_WARNING: 'true'
+        run: bunx vitepress build
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: .vitepress/dist
 
   deploy:
     needs: build

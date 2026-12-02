@@ -22,7 +22,10 @@ export { createBdd };
 export const { Given, When, Then } = createBdd(null);
 
 export interface Options {
-  /** Write the documentation pages after a run in which every scenario passed. Also set by `KANON_PAGES=1`. */
+  /**
+   * Write the documentation model after a run in which every scenario passed. Also set by
+   * `KANON_PAGES=1`. `KANON_REPORT=path` saves the run's report for `kanon pages`.
+   */
   pages?: boolean;
   /** Feature files to run, instead of every one in a tests folder's level subfolders. */
   include?: string[];
@@ -48,7 +51,8 @@ export function kanon(options: Options = {}) {
       root = resolve(config.root ?? process.cwd());
       project = load(root);
       const tests = project?.tests ?? '__tests__';
-      const pages = options.pages ?? process.env.KANON_PAGES === '1';
+      if (options.pages) process.env.KANON_PAGES = '1';
+      const pages = process.env.KANON_PAGES === '1' || Boolean(process.env.KANON_REPORT);
       const reportFolder = join(tmpdir(), `kanon-${createHash('sha1').update(root).digest('hex').slice(0, 12)}`);
       reporter = pages && project ? new KanonReporter(project.root, reportFolder) : null;
       return {

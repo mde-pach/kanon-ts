@@ -1,7 +1,7 @@
 name: Release
 
 # Builds @kanon/core's native binary for eight platforms, then publishes @kanon/core,
-# @kanon/vitest and @kanon/jest to npm through trusted publishing (environment `npm`).
+# @kanon/vitest, @kanon/jest and @kanon/vitepress to npm through trusted publishing (environment `npm`).
 # Triggered by pushing a version tag that matches the package versions, e.g. v0.1.0,
 # on a commit of main. Nothing is published unless the tests pass and the built
 # binaries run.
@@ -23,7 +23,7 @@ jobs:
         run: |
           version=$(node -p "require('./packages/core/package.json').version")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
-          for package in packages/vitest packages/jest; do
+          for package in packages/vitest packages/jest packages/vitepress; do
             test "$(node -p "require('./$package/package.json').version")" = "$version" || { echo "$package is not at $version"; exit 1; }
           done
       - name: The tagged commit is on main
@@ -108,12 +108,13 @@ jobs:
           (cd packages/core && bun run build:ts && bun run napi create-npm-dirs && bun run artifacts)
           (cd packages/vitest && bun run build)
           (cd packages/jest && bun run build)
+          (cd packages/vitepress && bun run build)
       # npm publishes through trusted publishing. `napi prepublish` publishes one
       # package per platform first. `bun pm pack` replaces workspace: versions.
       - name: Publish
         run: |
           (cd packages/core && npm publish --provenance --access public)
-          for package in packages/vitest packages/jest; do
+          for package in packages/vitest packages/jest packages/vitepress; do
             (cd $package && bun pm pack --destination ../../dist-npm)
           done
           for tarball in dist-npm/*.tgz; do npm publish "$tarball" --provenance --access public; done

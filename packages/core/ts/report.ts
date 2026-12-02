@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Pickle } from '@cucumber/messages';
 import { binding } from './binding.js';
 import { parseEnvelopes } from './gherkin.js';
@@ -13,12 +13,14 @@ import { relativePath, type Project } from './project.js';
 
 /** What one worker recorded. */
 export interface Fragment {
+  /** The feature files this worker ran. */
+  uris: string[];
   stepDefinitions: Record<string, unknown>;
   steps: Record<string, unknown>;
   envelopes: unknown[];
 }
 
-const fragment: Fragment = { stepDefinitions: {}, steps: {}, envelopes: [] };
+const fragment: Fragment = { uris: [], stepDefinitions: {}, steps: {}, envelopes: [] };
 
 function timestamp() {
   const now = Date.now();
@@ -33,6 +35,7 @@ function timestamp() {
  * @param statuses - Each step's Cucumber status, in order.
  */
 export function record(project: Project, pickle: Pickle, matches: Match[], statuses: string[]): void {
+  if (!fragment.uris.includes(pickle.uri)) fragment.uris.push(pickle.uri);
   const testSteps = matches.map((item) => {
     const step: Record<string, unknown> = { id: `test-step-${item.step.id}`, pickleStepId: item.step.id };
     const definition = item.definition;
@@ -86,41 +89,66 @@ export function flush(folder: string, name: string): void {
 }
 
 /**
- * Joins the fragments and writes the pages, when the run passed.
+ * Joins the fragments into the run's report: the Cucumber Messages of the run, parsing
+ * included, and what is known of its steps. Only the feature files the run ran are included.
  * @param project - The project.
  * @param folder - Where fragments were gathered.
  * @param success - Whether every test passed.
- * @returns What happened, for the terminal.
+ * @returns The report, as JSON.
  */
-export function writePages(project: Project, folder: string, success: boolean): string {
-  const uris = [...project.files.keys()].filter((path) => path.endsWith('.feature')).sort();
-  const envelopes: unknown[] = parseEnvelopes(project.root, uris);
+export function buildReport(project: Project, folder: string, success: boolean): string {
   const definitions: Record<string, unknown> = {};
   const steps: Record<string, unknown> = {};
+  const uris = new Set<string>();
+  const runs: unknown[] = [];
   let names: string[] = [];
   try {
     names = readdirSync(folder).filter((name) => name.endsWith('.json'));
   } catch {
     names = [];
   }
-  const runs: unknown[] = [];
   for (const name of names) {
     const part = JSON.parse(readFileSync(join(folder, name), 'utf8')) as Fragment;
+    part.uris.forEach((uri) => uris.add(uri));
     Object.assign(definitions, part.stepDefinitions);
     Object.assign(steps, part.steps);
     runs.push(...part.envelopes);
   }
+  const envelopes: unknown[] = parseEnvelopes(project.root, [...uris].sort());
   envelopes.push(...Object.values(definitions).map((stepDefinition) => ({ stepDefinition })), ...runs);
   envelopes.push({ testRunFinished: { success, timestamp: timestamp() } });
-  const report = {
+  return JSON.stringify({
     messages: envelopes.map((envelope) => JSON.stringify(envelope)).join('\n'),
     steps: Object.values(steps),
     fixtures: [],
-  };
-  try {
-    const output = binding.writePages(project.root, JSON.stringify(report));
-    return `kanon: pages written to ${relativePath(project, output)}`;
-  } catch (error) {
-    return `kanon: ${(error as Error).message}`;
+  });
+}
+
+/**
+ * At the end of a run: saves the report to `KANON_REPORT`, and writes the documentation model
+ * when `KANON_PAGES=1` and every test passed.
+ * @param project - The project.
+ * @param folder - Where fragments were gathered.
+ * @param success - Whether every test passed.
+ * @returns What happened, one line each, for the terminal.
+ */
+export function finish(project: Project, folder: string, success: boolean): string[] {
+  const lines: string[] = [];
+  const report = buildReport(project, folder, success);
+  const path = process.env.KANON_REPORT;
+  if (path) writeFileSync(resolve(path), report);
+  if (process.env.KANON_PAGES === '1') {
+    try {
+      const output = binding.writePages(project.root, report);
+      lines.push(`kanon: pages written to ${relativePath(project, output)}`);
+    } catch (error) {
+      lines.push(`kanon: ${(error as Error).message}`);
+    }
   }
+  return lines;
+}
+
+/** Whether this run gathers fragments, for a report or for the pages. */
+export function reporting(): boolean {
+  return process.env.KANON_PAGES === '1' || Boolean(process.env.KANON_REPORT);
 }

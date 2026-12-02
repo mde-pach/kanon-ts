@@ -1,0 +1,43 @@
+{
+  "name": "@kanon/vitepress",
+  "version": "0.1.0",
+  "description": "Renders Kanon's documentation model for VitePress, with TypeDoc for the API.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">= 22.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mde-pach/kanon-ts.git",
+    "directory": "packages/vitepress"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@kanon/core": "workspace:^",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1"
+  },
+  "peerDependencies": {
+    "vitepress": "^1.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~6.0.3",
+    "vitepress": "^1.6.4",
+    "vue": "^3.5.46"
+  }
+}

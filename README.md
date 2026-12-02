@@ -1,17 +1,24 @@
 # Kanon for TypeScript
 
-`@kanon/core`, `@kanon/vitest` and `@kanon/jest` on npm: the `kanon` command and the test runner packages of [Kanon](https://github.com/mde-pach/kanon), documentation that can't drift from the code.
+**Documentation that can't drift from the code**, for TypeScript projects tested with vitest or
+Jest.
 
-The Rust core is the [kanon](https://github.com/mde-pach/kanon) repository, pinned here as a Git submodule at `core/`. Clone with `git clone --recurse-submodules`.
+Kanon turns every test into a Gherkin scenario kept beside the code it covers, checks the
+boundaries a project sets itself, ties decision records to the scenarios that implement them,
+and builds the project's documentation from a run in which every scenario passed.
 
-## Develop
+| Package | For |
+| --- | --- |
+| `@kanon/vitest` | running scenarios with vitest, with `test.extend` fixtures passed to steps |
+| `@kanon/jest` | running scenarios with Jest |
+| `@kanon/vitepress` | building the documentation site with VitePress, with TypeDoc for the API |
+| `@kanon/core` | the `kanon` command, and what the packages above share |
 
-```
-bun install
-(cd packages/core && bun run build:debug && bun run build:ts)
-(cd packages/vitest && bun run build)
-(cd packages/jest && bun run build)
-cd packages/vitest
-bun run vitest run --config compatibility/vitest.config.ts
-KANON_RUNNER=jest bun run vitest run --config compatibility/vitest.config.ts
-```
+The Rust core they share is [mde-pach/kanon](https://github.com/mde-pach/kanon), where Kanon's
+concepts and decisions are explained.
+
+- [Getting started](docs/guides/getting-started.md)
+- [Building the documentation site](docs/guides/documentation-site.md)
+- [Contributing](docs/guides/contributing.md)
+
+Not released on npm yet.
