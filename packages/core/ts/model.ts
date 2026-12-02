@@ -43,6 +43,7 @@ export type Block =
   | CardsBlock
   | FixturesBlock
   | DefinitionBlock
+  | ImplementationBlock
   | ApiBlock
   | DecisionBlock
   | LinksBlock;
@@ -314,6 +315,17 @@ export interface DefinitionBlock {
   expression: string;
   meta: Inline[][];
   doc?: string | null;
+}
+/**
+ * The code of a step definition or a fixture, without its doc comment, shown collapsed.
+ */
+export interface ImplementationBlock {
+  type: 'implementation';
+  /**
+   * `python` or `typescript`.
+   */
+  language: string;
+  code: string;
 }
 /**
  * The folder's API, rendered by the language's documentation tool.

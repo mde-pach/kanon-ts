@@ -239,7 +239,8 @@ function fixtureList(pageId: string, items: FixtureLine[], depth = 0): string {
 }
 
 function table(header: string[], rows: string[][]): string {
-  const row = (cells: string[]) => `| ${cells.map(escape).join(' | ')} |\n`;
+  // A cell may hold a line break (Gherkin's \n): it stays inside its cell.
+  const row = (cells: string[]) => `| ${cells.map((cell) => escape(cell).replace(/\n/g, '<br>')).join(' | ')} |\n`;
   return `${row(header)}| ${header.map(() => '---').join(' | ')} |\n${rows.map(row).join('')}`;
 }
 
@@ -268,6 +269,12 @@ function block(page: Page, item: Block, ids: Set<string>, api: Map<string, strin
       return steps(pageId, item.steps);
     case 'paragraph':
       return `${inlines(pageId, item.text)}\n\n`;
+    case 'implementation': {
+      // Collapsed, as mkdocstrings shows source code; Shiki highlights it.
+      const fence = '`'.repeat(Math.max(3, ...(item.code.match(/`+/g) ?? []).map((run) => run.length + 1)));
+      const language = item.language === 'python' ? 'py' : 'ts';
+      return `::: details Implementation\n\n${fence}${language}\n${item.code}\n${fence}\n\n:::\n\n`;
+    }
     case 'examples':
       return `${classed('kanon-label', escape(item.title))}${table(item.header, item.rows)}\n`;
     case 'entries':

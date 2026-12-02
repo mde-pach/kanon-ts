@@ -16,6 +16,8 @@ import { relativePath, type Project } from './project.js';
 export interface FixtureReport {
   name: string;
   path: string | null;
+  /** The line the fixture's property starts at. */
+  line: number | null;
   scope: string | null;
   uses: string[];
   doc: string | null;
@@ -151,6 +153,7 @@ export function findFixtures(project: Project, files: string[], wanted: string[]
     reports.push({
       name,
       path: relativePath(project, found.file),
+      line: found.property.getSourceFile().getLineAndCharacterOfPosition(found.property.getStart()).line + 1,
       scope: scopeOf(found.value),
       uses,
       doc: docOf(found.property, text),

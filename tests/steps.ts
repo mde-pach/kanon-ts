@@ -166,6 +166,7 @@ import { it } from './fixtures_${fixture}';
 
 const { Given } = createBdd(it);
 
+/** Starts from the ${fixture}, still empty. */
 Given(${JSON.stringify(expression)}, ({ ${fixture} }) => {
   if (${fixture}.length !== 0) throw new Error('not empty');
 });
@@ -424,6 +425,33 @@ Then('the page {string} says how it is tested:', ({ sample }, title: string, exp
   if (index === -1 || paragraph?.type !== 'paragraph') throw new Error(`${title} does not say how it is tested`);
   const fixtures = blocks[index + 2];
   equal([plain(paragraph.text), ...(fixtures?.type === 'fixtures' ? fixtureLines(fixtures.items) : [])].join('\n'), expected);
+});
+
+function implementationAfter(blocks: Block[], index: number): string {
+  const next = blocks[index + 1];
+  if (next?.type !== 'implementation') throw new Error(`no implementation: ${JSON.stringify(next)}`);
+  return next.code;
+}
+
+Then('the step definition {string} shows its code, without its doc comment', ({ sample }, expression: string) => {
+  for (const page of model(sample).pages) {
+    const index = page.blocks.findIndex((block) => block.type === 'definition' && block.expression === expression);
+    const block = page.blocks[index];
+    if (block?.type !== 'definition') continue;
+    const code = implementationAfter(page.blocks, index);
+    if (!block.doc) throw new Error('the step definition has no doc comment');
+    if (!code.includes(expression) || code.includes(block.doc)) throw new Error(code);
+    return;
+  }
+  throw new Error(`no step definition ${expression}`);
+});
+
+Then('the page {string} shows its code, without its doc comment', ({ sample }, title: string) => {
+  const blocks = modelPage(sample, title).blocks;
+  const doc = blocks.find((block) => block.type === 'markdown');
+  const code = blocks.find((block) => block.type === 'implementation');
+  if (doc?.type !== 'markdown' || code?.type !== 'implementation') throw new Error(JSON.stringify(blocks));
+  if (!code.code.includes(title) || code.code.includes(doc.text)) throw new Error(code.code);
 });
 
 Then('the decision list shows:', ({ sample }, expected: string) => {
