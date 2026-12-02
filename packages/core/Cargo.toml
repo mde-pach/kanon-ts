@@ -1,0 +1,23 @@
+[package]
+name = "kanon_node"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+camino = "1.2.6"
+# The core, from the submodule at core/: one pin for its crates and its shared features.
+kanon = { path = "../../core/crates/kanon" }
+napi = "3.16.3"
+napi-derive = "3.7.2"
+serde_json = "1.0.154"
+
+[build-dependencies]
+napi-build = "2.7.0"
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+# These packages' documentation, arranged by Kanon from a passing run:
+#   cd packages/vitest && KANON_PAGES=1 bun run vitest run --config compatibility/vitest.config.ts
+site_name: Kanon for TypeScript
+site_description: Documentation that can't drift from the code.
+site_url: https://mde-pach.github.io/kanon-ts/
+repo_url: https://github.com/mde-pach/kanon-ts
+repo_name: mde-pach/kanon-ts
+# The pages are generated, so there is no source file to edit.
+edit_uri: ""
+docs_dir: docs/generated
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+plugins:
+  - search
+  - literate-nav:
+      nav_file: SUMMARY.md
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - admonition
+  - pymdownx.details
+  - toc
+extra_css:
+  - kanon.css
+exclude_docs: |
+  SUMMARY.md

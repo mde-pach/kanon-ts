@@ -1,0 +1,119 @@
+name: Release
+
+# Builds @kanon/core's native binary for eight platforms, then publishes @kanon/core,
+# @kanon/vitest and @kanon/jest to npm through trusted publishing (environment `npm`).
+# Triggered by pushing a version tag that matches the package versions, e.g. v0.1.0,
+# on a commit of main. Nothing is published unless the tests pass and the built
+# binaries run.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check-version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag matches every package version
+        run: |
+          version=$(node -p "require('./packages/core/package.json').version")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+          for package in packages/vitest packages/jest; do
+            test "$(node -p "require('./$package/package.json').version")" = "$version" || { echo "$package is not at $version"; exit 1; }
+          done
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_SHA is not on main"; exit 1; }
+
+  tests:
+    needs: check-version
+    uses: ./.github/workflows/ci.yml
+
+  # @kanon/core's native binary, built on a runner of each platform where one exists.
+  node-binaries:
+    needs: check-version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, native: true }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, native: true }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl, zig: true }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, zig: true }
+          - { os: macos-15, target: x86_64-apple-darwin }
+          - { os: macos-15, target: aarch64-apple-darwin, native: true }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, native: true }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, native: true }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      # rust-toolchain.toml pins the version, so the target goes to that toolchain.
+      - run: rustup target add ${{ matrix.target }}
+      - uses: mlugg/setup-zig@v2
+        if: matrix.zig
+      - uses: taiki-e/install-action@v2
+        if: matrix.zig
+        with:
+          tool: cargo-zigbuild
+      - run: bun install --frozen-lockfile
+      - run: bun run build --target ${{ matrix.target }} ${{ matrix.zig && '-x' || '' }}
+      - name: Smoke test
+        if: matrix.native
+        run: bun run test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bindings-${{ matrix.target }}
+          path: packages/core/kanon.*.node
+          if-no-files-found: error
+
+  npm:
+    needs: [tests, node-binaries]
+    runs-on: ubuntu-24.04
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@kanon/core
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages/core/artifacts
+          pattern: bindings-*
+      - name: Build the packages
+        run: |
+          (cd packages/core && bun run build:ts && bun run napi create-npm-dirs && bun run artifacts)
+          (cd packages/vitest && bun run build)
+          (cd packages/jest && bun run build)
+      # npm publishes through trusted publishing. `napi prepublish` publishes one
+      # package per platform first. `bun pm pack` replaces workspace: versions.
+      - name: Publish
+        run: |
+          (cd packages/core && npm publish --provenance --access public)
+          for package in packages/vitest packages/jest; do
+            (cd $package && bun pm pack --destination ../../dist-npm)
+          done
+          for tarball in dist-npm/*.tgz; do npm publish "$tarball" --provenance --access public; done

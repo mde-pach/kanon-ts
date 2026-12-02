@@ -1,0 +1,60 @@
+# Builds these packages' documentation from a passing run, and deploys it to GitHub Pages.
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build:debug && bun run build:ts
+        working-directory: packages/core
+      - run: bun run build
+        working-directory: packages/vitest
+      - run: bun run build
+        working-directory: packages/jest
+      - name: Run the scenarios and write the pages
+        run: bun run vitest run --config compatibility/vitest.config.ts
+        working-directory: packages/vitest
+        env:
+          KANON_PAGES: '1'
+      - uses: astral-sh/setup-uv@v10.4.1
+      - name: Build the site
+        run: uvx --with mkdocs-material --with mkdocs-literate-nav mkdocs build --strict
+        env:
+          DISABLE_MKDOCS_2_WARNING: 'true'
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

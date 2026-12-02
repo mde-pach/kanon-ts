@@ -1,0 +1,7 @@
+{
+  "name": "kanon-ts",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ]
+}

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release runs it before publishing.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build:debug && bun run build:ts
+        working-directory: packages/core
+      - run: bun run build
+        working-directory: packages/vitest
+      - run: bun run build
+        working-directory: packages/jest
+      - name: The core's shared features with vitest
+        run: bun run vitest run --config compatibility/vitest.config.ts
+        working-directory: packages/vitest
+      - name: The core's shared features with Jest
+        run: bun run vitest run --config compatibility/vitest.config.ts
+        working-directory: packages/vitest
+        env:
+          KANON_RUNNER: jest
+      - name: Kanon's checks on these packages
+        run: node packages/core/dist/cli.js check
