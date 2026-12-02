@@ -34,11 +34,9 @@ jobs:
       - run: bun run build
         working-directory: packages/vitepress
       - name: The core's shared features with vitest
-        run: bun run vitest run --config compatibility/vitest.config.ts
-        working-directory: packages/vitest
+        run: bun run vitest run --config tests/vitest.config.mts
       - name: The core's shared features with Jest
-        run: bun run vitest run --config compatibility/vitest.config.ts
-        working-directory: packages/vitest
+        run: bun run vitest run --config tests/vitest.config.mts
         env:
           KANON_RUNNER: jest
       - name: Kanon's checks on these packages

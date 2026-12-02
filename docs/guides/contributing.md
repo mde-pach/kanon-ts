@@ -2,7 +2,7 @@
 
 This repository holds the TypeScript packages. The Rust core is a Git submodule at `core/`,
 pinned to a commit of [mde-pach/kanon](https://github.com/mde-pach/kanon). It needs Rust,
-Node 24 and Bun.
+Node 22.12 or later and Bun.
 
 ```sh
 git clone --recurse-submodules https://github.com/mde-pach/kanon-ts
@@ -12,26 +12,24 @@ bun install
 for package in vitest jest vitepress; do (cd packages/$package && bun run build); done
 ```
 
-Then:
+Then, from the repository's root:
 
 ```sh
-cd packages/vitest
-bun run vitest run --config compatibility/vitest.config.ts                   # with vitest
-KANON_RUNNER=jest bun run vitest run --config compatibility/vitest.config.ts  # with Jest
-cd ../..
-node packages/core/dist/cli.js check                                           # Kanon's checks
+bun run vitest run --config tests/vitest.config.mts                   # the shared features, with vitest
+KANON_RUNNER=jest bun run vitest run --config tests/vitest.config.mts  # with Jest
+node packages/core/dist/cli.js check                                   # Kanon's checks, from this build
 ```
 
 The site:
 
 ```sh
-(cd packages/vitest && KANON_PAGES=1 bun run vitest run --config compatibility/vitest.config.ts)
+KANON_PAGES=1 bun run vitest run --config tests/vitest.config.mts
 bunx vitepress dev
 ```
 
-A change to the core lands in the core first. Moving the pin brings it here:
+A change to Kanon's behaviour lands in the core first. Moving the pin brings it here:
 
 ```sh
-git -C core pull origin main
+git submodule update --remote core
 git add core
 ```

@@ -2,7 +2,7 @@
 node_modules/
 *.node
 dist/
-/packages/*/.samples/
+/.samples/
 /.kanon/
 /.vitepress/cache/
 /.vitepress/dist/

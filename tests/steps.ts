@@ -15,7 +15,7 @@ import { test } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const samples = join(here, '..', '.samples');
-const modules = join(here, '..', '..', '..', 'node_modules');
+const modules = join(here, '..', 'node_modules');
 // The runner the sample projects use: `KANON_RUNNER=jest` runs them with @kanon/jest.
 const jest = process.env.KANON_RUNNER === 'jest';
 const extension = jest ? 'mjs' : 'ts';

@@ -173,6 +173,7 @@ function argument(step: StepLine): string {
   const value = step.argument;
   if (!value) return '';
   let body: string;
+  if (value.type === 'doc_string' && !value.content) return '';
   if (value.type === 'doc_string') {
     body = `\`\`\`${value.media_type ?? 'text'}\n${value.content}\n\`\`\``;
   } else {
@@ -272,14 +273,35 @@ function block(pageId: string, item: Block, ids: Set<string>, api: Map<string, s
  */
 export function render(page: Page, ids: Set<string> = new Set(), api: Map<string, string> = new Map()): string {
   const title = page.kind === 'home' || page.kind === 'document' ? '' : `# ${escape(page.title)}\n\n`;
-  const body = title + page.blocks.map((item) => block(page.id, item, ids, api)).join('');
+  // An API section with nothing TypeDoc could document is left out with its heading.
+  const body =
+    title +
+    page.blocks
+      .map((item, index) => {
+        const next = page.blocks[index + 1];
+        if (item.type === 'heading' && item.id === 'api' && next?.type === 'api' && !block(page.id, next, ids, api)) return '';
+        return block(page.id, item, ids, api);
+      })
+      .join('');
   // Generated text may hold `{{`, which Vue would read as an expression.
   return `---\ntitle: ${JSON.stringify(page.title)}\n---\n\n:::: v-pre\n\n${body}\n::::\n`;
 }
 
 /** Each TypeScript module's API as Markdown, from TypeDoc and typedoc-plugin-markdown. */
-async function typedoc(root: string, paths: string[]): Promise<Map<string, string>> {
+async function typedoc(root: string, modules: string[]): Promise<Map<string, string>> {
   const api = new Map<string, string>();
+  // A JavaScript file's documented types are in its declaration file, as napi-rs and tsc
+  // write them; a JavaScript file without one is left out.
+  const sources = new Map<string, string>();
+  for (const module of modules) {
+    if (/\.[cm]?jsx?$/.test(module)) {
+      const declaration = module.replace(/\.([cm]?)jsx?$/, '.d.$1ts');
+      if (existsSync(join(root, declaration))) sources.set(declaration, module);
+    } else {
+      sources.set(module, module);
+    }
+  }
+  const paths = [...sources.keys()];
   if (paths.length === 0) return api;
   const { Application } = await import('typedoc');
   const work = mkdtempSync(join(tmpdir(), 'kanon-typedoc-'));
@@ -288,7 +310,7 @@ async function typedoc(root: string, paths: string[]): Promise<Map<string, strin
     writeFileSync(
       tsconfig,
       JSON.stringify({
-        compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', skipLibCheck: true, strict: false },
+        compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', skipLibCheck: true, strict: true, allowJs: true },
         files: paths.map((path) => join(root, path)),
       }),
     );
@@ -304,6 +326,14 @@ async function typedoc(root: string, paths: string[]): Promise<Map<string, strin
       hideBreadcrumbs: true,
       disableSources: true,
       skipErrorChecking: true,
+      excludeExternals: true,
+      excludePrivate: true,
+      parametersFormat: 'list',
+      interfacePropertiesFormat: 'list',
+      classPropertiesFormat: 'list',
+      typeDeclarationFormat: 'list',
+      enumMembersFormat: 'list',
+      propertyMembersFormat: 'list',
       logLevel: 'Error',
     } as never);
     const project = await app.convert();
@@ -315,9 +345,10 @@ async function typedoc(root: string, paths: string[]): Promise<Map<string, strin
       paths.length === 1
         ? [[paths[0], join(work, 'out', 'README.md')]]
         : (project.children ?? []).flatMap((module) => {
+            // TypeDoc names a module after its path, and an index file after its folder.
             const source = paths.find((path) => {
-              const stem = path.replace(/\.[cm]?[jt]sx?$/, '');
-              return stem === module.name || stem.endsWith(`/${module.name}`);
+              const stem = path.replace(/(\.d)?\.[cm]?[jt]sx?$/, '');
+              return [stem, stem.replace(/\/index$/, '')].some((name) => name === module.name || name.endsWith(`/${module.name}`));
             });
             return source ? [[source, join(work, 'out', `${module.name}.md`)] as [string, string]] : [];
           });
@@ -328,7 +359,7 @@ async function typedoc(root: string, paths: string[]): Promise<Map<string, strin
         .replace(/\[([^\]]+)\]\((?!https?:)[^)]*\.md[^)]*\)/g, '$1')
         // The module sits under the page's API heading.
         .replace(/^(#{1,6}) /gm, (_, hashes: string) => `${'#'.repeat(Math.min(6, hashes.length + 2))} `);
-      api.set(source, markdown.trim());
+      api.set(sources.get(source) ?? source, markdown.trim());
     }
   } finally {
     rmSync(work, { recursive: true, force: true });

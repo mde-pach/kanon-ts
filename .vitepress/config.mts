@@ -1,5 +1,5 @@
 // These packages' documentation, arranged by Kanon from a passing run:
-//   (cd packages/vitest && KANON_PAGES=1 bun run vitest run --config compatibility/vitest.config.ts)
+//   KANON_PAGES=1 bun run vitest run --config tests/vitest.config.mts
 //   bunx vitepress build
 import { defineConfig } from 'vitepress';
 import { kanon } from '@kanon/vitepress';
@@ -10,6 +10,7 @@ export default defineConfig(
     description: "Documentation that can't drift from the code, for TypeScript projects.",
     base: '/kanon-ts/',
     cleanUrls: true,
+    sitemap: { hostname: 'https://mde-pach.github.io/kanon-ts/' },
     lastUpdated: false,
     themeConfig: {
       socialLinks: [{ icon: 'github', link: 'https://github.com/mde-pach/kanon-ts' }],
