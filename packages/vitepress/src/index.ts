@@ -336,6 +336,10 @@ async function typedoc(root: string, modules: string[]): Promise<Map<string, str
       excludePrivate: true,
       // What a module marks `@internal` is not its API.
       excludeInternal: true,
+      // Group headings ("Functions", "Classes") add a level a reader does not need.
+      hideGroupHeadings: true,
+      // An anchor for every symbol, so TypeDoc's links between symbols resolve on the page.
+      useHTMLAnchors: true,
       parametersFormat: 'list',
       interfacePropertiesFormat: 'list',
       classPropertiesFormat: 'list',
@@ -359,18 +363,18 @@ async function typedoc(root: string, modules: string[]): Promise<Map<string, str
               const stem = path.replace(/(\.d)?\.[cm]?[jt]sx?$/, '');
               return [stem, stem.replace(/\/index$/, '')].some((name) => name === module.name || name.endsWith(`/${module.name}`));
             });
-            return source ? [[source, join(work, 'out', `${module.name}.md`)]] : [];
+            // A module with nothing public left is not part of the API.
+            const empty = (module.children ?? []).length === 0;
+            return source && !empty ? [[source, join(work, 'out', `${module.name}.md`)]] : [];
           });
     for (const [source, file] of files) {
       if (!existsSync(file)) continue;
       const markdown = readFileSync(file, 'utf8')
         // Links between TypeDoc's own files lead nowhere once the modules are embedded.
         .replace(/\[([^\]]+)\]\((?!https?:)[^)]*\.md[^)]*\)/g, '$1')
-        // The module sits under the page's API heading, and its members stay out of the outline.
-        .replace(/^(#{1,6}) (.*)$/gm, (_, hashes: string, text: string) => {
-          const level = Math.min(6, hashes.length + 2);
-          return level > 3 ? `<h${level} class="ignore-header">${escapeHtml(text.replace(/\\(.)/g, '$1'))}</h${level}>` : `${'#'.repeat(level)} ${text}`;
-        });
+        // The module sits under the page's API heading; its symbols are at level 4 and below,
+        // outside the page's outline.
+        .replace(/^(#{1,6}) /gm, (_, hashes: string) => `${'#'.repeat(Math.min(6, hashes.length + 2))} `);
       api.set(sources.get(source) ?? source, markdown.trim());
     }
   } finally {

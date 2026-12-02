@@ -5,7 +5,10 @@
  */
 import net from 'node:net';
 
-/** A test tried to open a connection that Kanon blocks. */
+/**
+ * A test tried to open a connection that Kanon blocks.
+ * @hideconstructor
+ */
 export class ConnectionBlockedError extends Error {
   override name = 'ConnectionBlockedError';
 }

@@ -148,6 +148,7 @@ export function define(keyword: Keyword, expression: string, fn: StepFunction<ne
  * @typeParam Fixtures - The fixtures of that test.
  * @param owner - The test, such as vitest's `test.extend(...)`; `null` for the runner's own.
  * @returns `Given`, `When` and `Then`.
+ * @internal
  */
 export function createBdd<Fixtures = Record<string, unknown>>(owner: unknown = null): Bdd<Fixtures> {
   const keyword =

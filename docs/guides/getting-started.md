@@ -19,7 +19,8 @@ bun link @kanon/core @kanon/vitest
 
 For Jest, build and link `packages/jest` and `@kanon/jest` the same way; for the documentation
 site, `packages/vitepress` and `@kanon/vitepress`, with `vitepress` installed in your project.
-Linking `@kanon/core` puts the `kanon` command in `node_modules/.bin`.
+Linking `@kanon/core` puts the `kanon` command in `node_modules/.bin`. The packages work with
+vitest 5, Jest 30 and VitePress 1.6.
 
 ## Declare the project
 
@@ -120,6 +121,16 @@ bunx kanon check
 The runner runs every scenario. A unit scenario runs only its own folder's code, not its
 subfolders' or any other folder's, and opens no network connection; an integration scenario may
 connect to the project's own hosts, `local_hosts` in `kanon.toml`.
+
+When the code under test calls another folder, the unit scenario replaces that code: injected
+where the code takes it as an argument, mocked where it does not. Here `shop/cart.ts` imports
+`shop/pricing`, which the steps file replaces with vitest's `vi.mock`:
+
+```ts
+import { vi } from 'vitest';
+
+vi.mock('../../pricing', () => ({ rate: () => 2 }));
+```
 
 `kanon check` checks the folders, the imports of steps, the decision records, the links and the
 doc comments' `@param` names. It prints one line per violation and exits with 1 when it finds

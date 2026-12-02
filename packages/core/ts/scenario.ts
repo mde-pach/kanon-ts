@@ -103,7 +103,10 @@ export function featureModule(file: string, data: FeatureData, runtime: string):
   return `import { runFeature } from ${JSON.stringify(runtime)};\n${imports}\nrunFeature(${JSON.stringify(data)});\n`;
 }
 
-/** A unit scenario ran code from another folder. */
+/**
+ * A unit scenario ran code from another folder.
+ * @hideconstructor
+ */
 export class UnitIsolationError extends Error {
   override name = 'UnitIsolationError';
 }
