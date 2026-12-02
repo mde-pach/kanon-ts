@@ -1,3 +1,4 @@
-# Jest runtime
+# @kanon/jest runtime
 
-Runs Gherkin scenarios as Jest tests. Jest has no `test.extend`, so steps receive an empty object as their first argument.
+What the preset loads: the transformer that turns a feature file into tests, the reporter, and
+the step keywords.

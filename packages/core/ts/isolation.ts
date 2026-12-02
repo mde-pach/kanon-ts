@@ -15,7 +15,10 @@ interface ScriptCoverage {
   functions: { ranges: { count: number }[] }[];
 }
 
-/** Starts recording one scenario: the counts so far are discarded. */
+/**
+ * Starts recording one scenario: the counts so far are discarded.
+ * @internal
+ */
 export async function start(): Promise<void> {
   if (session === null) {
     session = new Session();
@@ -31,6 +34,7 @@ export async function start(): Promise<void> {
  * @param project - The project.
  * @param owner - The scenario's folder.
  * @returns Files from other folders, relative to the root, sorted.
+ * @internal
  */
 export async function stop(project: Project, owner: string): Promise<string[]> {
   if (session === null) return [];
@@ -44,7 +48,7 @@ export async function stop(project: Project, owner: string): Promise<string[]> {
     } catch {
       continue;
     }
-    const relative = relativePath(project, path.split('?')[0]);
+    const relative = relativePath(project, path.split('?', 1)[0] ?? path);
     if (relative === null || !project.files.has(relative)) continue;
     if (project.files.get(relative) !== null) continue; // steps and fixtures, from any tests folder
     if (folderOf(project, relative) !== owner) found.add(relative);
@@ -56,6 +60,7 @@ export async function stop(project: Project, owner: string): Promise<string[]> {
  * Words the failure.
  * @param files - The other folders' files the scenario ran.
  * @returns The message.
+ * @internal
  */
 export function message(files: string[]): string {
   return `A unit scenario ran code from another folder: ${files.join(', ')}. Replace it with a test double.`;

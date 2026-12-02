@@ -18,6 +18,7 @@ Then, from the repository's root:
 bun run vitest run --config tests/vitest.config.mts                   # the shared features, with vitest
 KANON_RUNNER=jest bun run vitest run --config tests/vitest.config.mts  # with Jest
 node packages/core/dist/cli.js check                                   # Kanon's checks, from this build
+bun run lint && bun run typecheck                                      # typescript-eslint and tsc
 ```
 
 The site:
@@ -31,5 +32,6 @@ A change to Kanon's behaviour lands in the core first. Moving the pin brings it 
 
 ```sh
 git submodule update --remote core
-git add core
+bun run generate:model     # the model's types, from the core's JSON Schema
+git add core packages/core/ts/model.ts
 ```

@@ -1,26 +1,40 @@
 /**
- * Runs Gherkin scenarios as vitest tests, with `test.extend` fixtures passed to steps.
- *
- * ```ts
- * // vitest.config.ts
- * import { defineConfig } from 'vitest/config';
- * import { kanon } from '@kanon/vitest';
- * export default defineConfig({ plugins: [kanon()] });
- * ```
+ * The entry point: the {@link kanon} plugin, and the step keywords.
  * @packageDocumentation
  */
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBdd } from '@kanon/core/port';
+import { type Bdd, createBdd as bindSteps } from '@kanon/core/port';
 import { load, type Project } from '@kanon/core/project';
 import { featureData, featureModule } from '@kanon/core/scenario';
+import type { Plugin } from 'vite';
+import type { TestAPI, TestContext } from 'vitest';
+import type {} from 'vitest/config';
 import { KanonReporter } from './reporter.js';
 
-export { createBdd };
-export const { Given, When, Then } = createBdd(null);
+/**
+ * Step keywords for scenarios that run with `test`, so that each step receives its fixtures
+ * first, then the values its Cucumber Expression matched.
+ *
+ * ```ts
+ * const it = test.extend<{ cart: Cart }>({ cart: async ({}, use) => use(new Cart()) });
+ * const { Given, Then } = createBdd(it);
+ * Then('the cart holds {int} items', ({ cart }, count: number) => expect(cart.size).toBe(count));
+ * ```
+ * @typeParam Fixtures - The fixtures `test` adds.
+ * @param test - vitest's `test`, extended with fixtures.
+ * @returns `Given`, `When` and `Then`.
+ */
+export function createBdd<Fixtures extends object>(test: TestAPI<Fixtures>): Bdd<Fixtures & TestContext> {
+  return bindSteps<Fixtures & TestContext>(test);
+}
 
+/** Step keywords for scenarios that run with vitest's own `test`, without added fixtures. */
+export const { Given, When, Then } = bindSteps<TestContext>(null);
+
+/** Options of {@link kanon}. */
 export interface Options {
   /**
    * Write the documentation model after a run in which every scenario passed. Also set by
@@ -41,13 +55,13 @@ export interface Options {
  * @param options - See {@link Options}.
  * @returns The plugin.
  */
-export function kanon(options: Options = {}) {
+export function kanon(options: Options = {}): Plugin {
   let root = process.cwd();
   let project: Project | null = null;
   let reporter: KanonReporter | null = null;
   return {
     name: 'kanon',
-    config(config: { root?: string }) {
+    config(config) {
       root = resolve(config.root ?? process.cwd());
       project = load(root);
       const tests = project?.tests ?? '__tests__';
@@ -64,11 +78,11 @@ export function kanon(options: Options = {}) {
       };
     },
     // Added here rather than in `config`, so that `--reporter` on the command line keeps it.
-    configureVitest({ vitest }: { vitest: { config: { reporters: unknown[] } } }) {
+    configureVitest({ vitest }) {
       if (reporter) vitest.config.reporters.push(reporter);
     },
-    transform(_code: string, id: string) {
-      const file = id.split('?')[0];
+    transform(_code, id) {
+      const file = id.split('?')[0] ?? id;
       if (!file.endsWith('.feature')) return null;
       const data = featureData(file, project, root, options);
       return { code: featureModule(file, data, '@kanon/vitest/runtime'), map: null };

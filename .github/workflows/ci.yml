@@ -25,6 +25,10 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      - name: Types of the documentation model are generated from the core's schema
+        run: |
+          bun run generate:model
+          git diff --exit-code packages/core/ts/model.ts
       - run: bun run build:debug && bun run build:ts
         working-directory: packages/core
       - run: bun run build
@@ -33,6 +37,8 @@ jobs:
         working-directory: packages/jest
       - run: bun run build
         working-directory: packages/vitepress
+      - run: bun run lint
+      - run: bun run typecheck
       - name: The core's shared features with vitest
         run: bun run vitest run --config tests/vitest.config.mts
       - name: The core's shared features with Jest

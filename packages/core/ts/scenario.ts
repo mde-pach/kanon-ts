@@ -14,7 +14,10 @@ import { definitions, match, type Definition, type Match } from './port.js';
 import type { Project } from './project.js';
 import * as report from './report.js';
 
-/** The data a generated test module hands to the runtime. */
+/**
+ * The data a generated test module hands to the runtime.
+ * @internal
+ */
 export interface FeatureData {
   root: string;
   uri: string;
@@ -25,7 +28,10 @@ export interface FeatureData {
   envelopes: unknown[];
 }
 
-/** How a runner package finds step definition files. */
+/**
+ * How a runner package finds step definition files.
+ * @internal
+ */
 export interface FeatureOptions {
   /** Step definition files, as globs from `root`, instead of the tests folder's. */
   steps?: string[];
@@ -54,6 +60,7 @@ function toPosix(path: string): string {
  * @param root - The runner's root folder.
  * @param options - See {@link FeatureOptions}.
  * @returns The data for the runtime.
+ * @internal
  */
 export function featureData(file: string, project: Project | null, root: string, options: FeatureOptions = {}): FeatureData {
   const base = project?.root ?? root;
@@ -84,6 +91,7 @@ export function featureData(file: string, project: Project | null, root: string,
  * @param data - Its data.
  * @param runtime - The runtime module to import, such as `@kanon/vitest/runtime`.
  * @returns The module's code.
+ * @internal
  */
 export function featureModule(file: string, data: FeatureData, runtime: string): string {
   const imports = data.stepFiles
@@ -100,7 +108,10 @@ export class UnitIsolationError extends Error {
   override name = 'UnitIsolationError';
 }
 
-/** One scenario, ready to register with a runner. */
+/**
+ * One scenario, ready to register with a runner.
+ * @internal
+ */
 export interface Scenario {
   pickle: Pickle;
   matches: Match[];
@@ -117,6 +128,7 @@ export interface Scenario {
  * @param data - The feature file's data.
  * @param project - The project, or `null` outside one.
  * @returns What the runner registers.
+ * @internal
  */
 export function scenarios(data: FeatureData, project: Project | null) {
   const envelopes = data.envelopes as Envelope[];
@@ -158,7 +170,9 @@ async function runSteps(data: FeatureData, project: Project | null, pickle: Pick
         failure = new Error(item.error);
       } else {
         try {
-          await item.definition.fn(context, ...item.values);
+          // The values were matched by the definition's own expression, so they fit its function.
+          const fn = item.definition.fn as (fixtures: unknown, ...values: unknown[]) => unknown;
+          await fn(context, ...item.values);
           statuses.push('PASSED');
         } catch (error) {
           statuses.push('FAILED');
@@ -169,10 +183,12 @@ async function runSteps(data: FeatureData, project: Project | null, pickle: Pick
   } finally {
     network.setLevel(null);
   }
-  if (isolated && project && data.owner !== null) {
+  if (isolated && data.owner !== null) {
     const files = await isolation.stop(project, data.owner);
     if (files.length > 0 && failure === null) failure = new UnitIsolationError(isolation.message(files));
   }
   if (project && process.env.KANON_REPORT_DIR) report.record(project, pickle, matches, statuses);
+  // What a step threw is thrown again unchanged, as the runner would have seen it.
+  // eslint-disable-next-line @typescript-eslint/only-throw-error
   if (failure !== null) throw failure;
 }

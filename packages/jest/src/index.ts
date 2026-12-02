@@ -1,13 +1,11 @@
 /**
- * Runs Gherkin scenarios as Jest tests. Jest has no `test.extend` fixtures, so steps receive
- * an empty object as their first argument.
- *
- * ```json
- * { "preset": "@kanon/jest" }
- * ```
+ * The step keywords for scenarios run by Jest.
  * @packageDocumentation
  */
 import { createBdd } from '@kanon/core/port';
 
-export { createBdd };
-export const { Given, When, Then } = createBdd(null);
+/**
+ * Step keywords for scenarios run by Jest. Jest has no `test.extend`, so each step receives an
+ * empty object first, then the values its Cucumber Expression matched.
+ */
+export const { Given, When, Then } = createBdd<Record<string, never>>(null);

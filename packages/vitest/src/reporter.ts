@@ -6,7 +6,10 @@ import { rmSync } from 'node:fs';
 import { load } from '@kanon/core/project';
 import { finish } from '@kanon/core/report';
 
-/** A vitest reporter for Kanon's run report and documentation model. */
+/**
+ * A vitest reporter for Kanon's run report and documentation model.
+ * @internal
+ */
 export class KanonReporter {
   constructor(
     private readonly root: string,

@@ -9,18 +9,46 @@ import { fileURLToPath } from 'node:url';
 import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions';
 import type { Pickle, PickleStep } from '@cucumber/messages';
 
+/** A step's keyword, as a step definition names it. */
 export type Keyword = 'Given' | 'When' | 'Then';
 
-/** A step function: the runner's fixtures first, then the values the expression matched. */
-export type StepFunction = (fixtures: any, ...values: any[]) => unknown;
+/**
+ * A step function: the test's fixtures first, then the values the expression matched, then
+ * the step's doc string or data table. The values' types come from the expression at run time,
+ * so each function declares its own (`never` accepts any declaration).
+ * @typeParam Fixtures - The fixtures of the test the steps are defined for.
+ */
+export type StepFunction<Fixtures = Record<string, unknown>> = (fixtures: Fixtures, ...values: never[]) => unknown;
 
-/** A step definition as Kanon records it. */
+/**
+ * Defines steps with one keyword.
+ * @typeParam Fixtures - The fixtures of the test the steps are defined for.
+ */
+export type StepKeyword<Fixtures> = (expression: string, fn: StepFunction<Fixtures>) => void;
+
+/**
+ * The step keywords that {@link createBdd} returns.
+ * @typeParam Fixtures - The fixtures of the test the steps are defined for.
+ */
+export interface Bdd<Fixtures> {
+  /** Defines a Given step with a Cucumber Expression. */
+  Given: StepKeyword<Fixtures>;
+  /** Defines a When step with a Cucumber Expression. */
+  When: StepKeyword<Fixtures>;
+  /** Defines a Then step with a Cucumber Expression. */
+  Then: StepKeyword<Fixtures>;
+}
+
+/**
+ * A step definition as Kanon records it.
+ * @internal
+ */
 export interface Definition {
   id: string;
   keyword: Keyword;
   expression: string;
   compiled: CucumberExpression;
-  fn: StepFunction;
+  fn: StepFunction<never>;
   /** The extended test (or other runner object) the step was defined for, if any. */
   owner: unknown;
   file: string;
@@ -30,7 +58,10 @@ export interface Definition {
 
 const registry = new ParameterTypeRegistry();
 
-/** Every step definition loaded in this process. */
+/**
+ * Every step definition loaded in this process.
+ * @internal
+ */
 export const definitions: Definition[] = [];
 
 /** Splits on commas outside braces and brackets, as vitest does for fixture names. */
@@ -57,11 +88,12 @@ function splitByComma(text: string): string[] {
  * The fixtures a function destructures from its first parameter, the convention vitest uses.
  * @param fn - The function.
  * @returns The fixture names.
+ * @internal
  */
-export function fixtureNames(fn: Function): string[] {
+export function fixtureNames(fn: (...args: never[]) => unknown): string[] {
   const source = fn.toString().replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-  const match = source.match(/[^(]*\(([^)]*)/);
-  const first = match ? splitByComma(match[1])[0] : undefined;
+  const match = /[^(]*\(([^)]*)/.exec(source);
+  const first = splitByComma(match?.[1] ?? '')[0];
   if (!first || !(first.startsWith('{') && first.endsWith('}'))) return [];
   return splitByComma(first.slice(1, -1).replace(/\s/g, ''))
     .map((name) => name.replace(/:.*|=.*/g, ''))
@@ -75,10 +107,11 @@ const OWN_FILES = /\/node_modules\/|\/packages\/(?:core|vitest|jest)\/dist\//;
 function caller(): { file: string; line: number } {
   const lines = (new Error().stack ?? '').split('\n').slice(1);
   for (const line of lines) {
-    const found = line.match(/\(?((?:file:\/\/)?\/[^()]*?):(\d+):\d+\)?\s*$/);
-    if (!found || OWN_FILES.test(found[1])) continue;
-    const file = found[1].startsWith('file://') ? fileURLToPath(found[1]) : found[1];
-    return { file, line: Number(found[2]) };
+    const found = /\(?((?:file:\/\/)?\/[^()]*?):(\d+):\d+\)?\s*$/.exec(line);
+    const [, location, number] = found ?? [];
+    if (location === undefined || OWN_FILES.test(location)) continue;
+    const file = location.startsWith('file://') ? fileURLToPath(location) : location;
+    return { file, line: Number(number) };
   }
   return { file: '', line: 0 };
 }
@@ -90,8 +123,9 @@ function caller(): { file: string; line: number } {
  * @param fn - The step function.
  * @param owner - The extended test it belongs to, if any.
  * @returns The definition.
+ * @internal
  */
-export function define(keyword: Keyword, expression: string, fn: StepFunction, owner: unknown = null): Definition {
+export function define(keyword: Keyword, expression: string, fn: StepFunction<never>, owner: unknown = null): Definition {
   const { file, line } = caller();
   const definition: Definition = {
     id: `step-definition-${definitions.length}`,
@@ -108,18 +142,27 @@ export function define(keyword: Keyword, expression: string, fn: StepFunction, o
   return definition;
 }
 
-/** Step keywords bound to one runner object, as playwright-bdd's `createBdd(test)` does. */
-export function createBdd(owner: unknown = null) {
-  return {
-    Given: (expression: string, fn: StepFunction) => void define('Given', expression, fn, owner),
-    When: (expression: string, fn: StepFunction) => void define('When', expression, fn, owner),
-    Then: (expression: string, fn: StepFunction) => void define('Then', expression, fn, owner),
-  };
+/**
+ * Step keywords bound to one test, as playwright-bdd's `createBdd(test)` does: the scenarios
+ * that use these steps run with that test, and its fixtures.
+ * @typeParam Fixtures - The fixtures of that test.
+ * @param owner - The test, such as vitest's `test.extend(...)`; `null` for the runner's own.
+ * @returns `Given`, `When` and `Then`.
+ */
+export function createBdd<Fixtures = Record<string, unknown>>(owner: unknown = null): Bdd<Fixtures> {
+  const keyword =
+    (name: Keyword): StepKeyword<Fixtures> =>
+    (expression, fn) =>
+      void define(name, expression, fn, owner);
+  return { Given: keyword('Given'), When: keyword('When'), Then: keyword('Then') };
 }
 
 const TYPES: Record<string, Keyword | undefined> = { Context: 'Given', Action: 'When', Outcome: 'Then' };
 
-/** A pickle step matched to its definition, or the reason it cannot run. */
+/**
+ * A pickle step matched to its definition, or the reason it cannot run.
+ * @internal
+ */
 export interface Match {
   step: PickleStep;
   definition?: Definition;
@@ -133,6 +176,7 @@ export interface Match {
  * @param pickle - The pickle.
  * @param visible - The definitions the scenario may use.
  * @returns One match per step.
+ * @internal
  */
 export function match(pickle: Pickle, visible: Definition[]): Match[] {
   return pickle.steps.map((step) => {
@@ -141,12 +185,13 @@ export function match(pickle: Pickle, visible: Definition[]): Match[] {
       .filter((definition) => keyword === undefined || definition.keyword === keyword)
       .map((definition) => ({ definition, result: definition.compiled.match(step.text) }))
       .filter((candidate) => candidate.result !== null);
-    if (found.length === 0) return { step, values: [], arguments: [], error: `No step definition matches "${step.text}".` };
     if (found.length > 1) {
       const places = found.map(({ definition }) => `${definition.file}:${definition.line}`).join(', ');
       return { step, values: [], arguments: [], error: `"${step.text}" matches ${found.length} step definitions: ${places}` };
     }
-    const { definition, result } = found[0];
+    const [only] = found;
+    if (only === undefined) return { step, values: [], arguments: [], error: `No step definition matches "${step.text}".` };
+    const { definition, result } = only;
     const values: unknown[] = (result ?? []).map((argument) => argument.getValue(null));
     const argument = step.argument;
     if (argument?.docString) values.push(argument.docString.content);
@@ -157,7 +202,7 @@ export function match(pickle: Pickle, visible: Definition[]): Match[] {
       values,
       arguments: (result ?? []).map((item) => ({
         start: item.group.start ?? 0,
-        value: item.group.value ?? '',
+        value: item.group.value,
         parameterTypeName: item.parameterType.name ?? '',
       })),
     };
@@ -169,6 +214,7 @@ export function match(pickle: Pickle, visible: Definition[]): Match[] {
  * @param file - The file.
  * @param line - The definition's first line.
  * @returns The comment text, or `null`.
+ * @internal
  */
 export function docComment(file: string, line: number): string | null {
   let lines: string[];
@@ -177,11 +223,12 @@ export function docComment(file: string, line: number): string | null {
   } catch {
     return null;
   }
+  const at = (index: number): string => lines[index] ?? '';
   let end = line - 2;
-  while (end >= 0 && lines[end].trim() === '') end--;
-  if (end < 0 || !lines[end].trim().endsWith('*/')) return null;
+  while (end >= 0 && at(end).trim() === '') end--;
+  if (end < 0 || !at(end).trim().endsWith('*/')) return null;
   let start = end;
-  while (start >= 0 && !lines[start].includes('/**')) start--;
+  while (start >= 0 && !at(start).includes('/**')) start--;
   if (start < 0) return null;
   return lines
     .slice(start, end + 1)

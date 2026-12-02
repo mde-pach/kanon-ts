@@ -22,4 +22,4 @@ returns the site's source folder, navigation, sidebar, local search and styles. 
 VitePress option given to `kanon()` passes through. Add `.kanon/` to `.gitignore`.
 
 A project whose scenarios also run in a Python runner joins both runs: see
-[a project in both languages](https://mde-pach.github.io/kanon/docs/guides/packages/#a-project-in-both-languages).
+[a project in both languages](https://mde-pach.github.io/kanon/docs/guides/packages#a-project-in-both-languages).

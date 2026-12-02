@@ -1,66 +1,36 @@
 /**
- * Renders Kanon's documentation model for VitePress.
- *
- * ```ts
- * // .vitepress/config.mts
- * import { defineConfig } from 'vitepress';
- * import { kanon } from '@kanon/vitepress';
- *
- * export default defineConfig(await kanon({ title: 'My project' }));
- * ```
- *
- * After a passing run (`KANON_PAGES=1`), `kanon()` reads `.kanon/pages.json`, writes each page
- * of the model as VitePress Markdown, and returns the site's configuration: its source folder,
- * navigation, sidebar and search. TypeScript API sections are rendered by TypeDoc.
+ * The entry point: {@link kanon}, which returns the site's VitePress configuration.
  * @packageDocumentation
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
+import type {
+  ApiModule,
+  Block,
+  Inline,
+  NavItem,
+  Page,
+  Site,
+  StepArgument,
+  StepLine,
+  Target,
+} from '@kanon/core/model';
 import { load } from '@kanon/core/project';
+import type { TypeDocOptions } from 'typedoc';
+import type { PluginOptions } from 'typedoc-plugin-markdown';
+import type { DefaultTheme, HeadConfig, UserConfig } from 'vitepress';
 
-/** Options of {@link kanon}. Every other VitePress option passes through unchanged. */
-export interface Options {
+/** A VitePress configuration with the default theme. */
+export type Config = UserConfig<DefaultTheme.Config>;
+
+/** Options of {@link kanon}: VitePress's own, which pass through, and the project's folder. */
+export interface Options extends Config {
   /** The project's folder. Defaults to the current folder. */
   root?: string;
-  /** VitePress options, merged with Kanon's. */
-  [option: string]: unknown;
 }
 
-type Inline =
-  | { type: 'text' | 'code' | 'value'; text: string }
-  | { type: 'placeholder'; name: string }
-  | { type: 'link'; text: Inline[]; target: Target };
-type Target = { type: 'page'; page: string; anchor?: string | null } | { type: 'anchor'; anchor: string } | { type: 'url'; url: string };
-interface StepLine {
-  keyword: string;
-  text: Inline[];
-  definition?: string | null;
-  argument?: { type: 'doc_string'; content: string; media_type?: string | null } | { type: 'data_table'; rows: string[][] } | null;
-}
-interface ApiModule {
-  language: string;
-  name: string;
-  path: string;
-}
-type Block = Record<string, any> & { type: string };
-interface Page {
-  id: string;
-  title: string;
-  kind: string;
-  blocks: Block[];
-}
-interface NavItem {
-  title: string;
-  page?: string | null;
-  children: NavItem[];
-  muted: boolean;
-}
-interface Site {
-  format: number;
-  pages: Page[];
-  nav: NavItem[];
-}
+const FORMAT = 1;
 
 const STYLESHEET = `
 .vp-doc .kanon-meta { font-size: 0.85em; color: var(--vp-c-text-2); margin-top: -0.6em; }
@@ -74,10 +44,9 @@ const STYLESHEET = `
 .vp-doc .kanon-superseded, .vp-doc .kanon-superseded a { color: var(--vp-c-text-3); }
 `;
 
-const SPECIAL = '\\`*_[]<>#|{}';
-
+/** Escapes the characters Markdown would read as syntax. */
 function escape(text: string): string {
-  return [...text].map((char) => (SPECIAL.includes(char) ? `\\${char}` : char)).join('');
+  return text.replace(/[\\`*_[\]<>#|{}]/g, '\\$&');
 }
 
 function escapeHtml(text: string): string {
@@ -97,21 +66,41 @@ function url(id: string): string {
   return `/${id}.html`;
 }
 
+function withAnchor(path: string, anchor: string | null | undefined): string {
+  return anchor ? `${path}#${anchor}` : path;
+}
+
 function markdownLink(pageId: string, target: Target): string {
-  if (target.type === 'url') return target.url;
-  if (target.type === 'anchor') return `#${target.anchor}`;
-  const path = posix.relative(posix.dirname(pageId), target.page) + '.md';
-  return path + (target.anchor ? `#${target.anchor}` : '');
+  switch (target.type) {
+    case 'url':
+      return target.url;
+    case 'anchor':
+      return `#${target.anchor}`;
+    case 'page':
+      return withAnchor(`${posix.relative(posix.dirname(pageId), target.page)}.md`, target.anchor);
+  }
 }
 
 function htmlLink(pageId: string, target: Target): string {
-  if (target.type === 'url') return target.url;
-  if (target.type === 'anchor') return `#${target.anchor}`;
-  const from = posix.dirname(url(pageId) + (url(pageId).endsWith('/') ? 'x' : ''));
-  const to = url(target.page);
-  let path = posix.relative(from, to) || '.';
-  if (to.endsWith('/') && !path.endsWith('/')) path += '/';
-  return path + (target.anchor ? `#${target.anchor}` : '');
+  switch (target.type) {
+    case 'url':
+      return target.url;
+    case 'anchor':
+      return `#${target.anchor}`;
+    case 'page': {
+      const here = url(pageId);
+      const from = posix.dirname(here.endsWith('/') ? `${here}x` : here);
+      const to = url(target.page);
+      let path = posix.relative(from, to) || '.';
+      if (to.endsWith('/') && !path.endsWith('/')) path += '/';
+      return withAnchor(path, target.anchor);
+    }
+  }
+}
+
+/** A placeholder, with its angle brackets as in the Outline and in doc strings. */
+function placeholder(name: string): string {
+  return `<span class="kanon-placeholder">&lt;${escapeHtml(name)}&gt;</span>`;
 }
 
 function inlines(pageId: string, items: Inline[], inLink = false): string {
@@ -125,9 +114,11 @@ function inlines(pageId: string, items: Inline[], inLink = false): string {
         case 'value':
           return `**${escape(item.text)}**`;
         case 'placeholder':
-          return `<span class="kanon-placeholder">${escapeHtml(item.name)}</span>`;
-        case 'link':
-          return inLink ? inlines(pageId, item.text, true) : `[${inlines(pageId, item.text, true)}](${markdownLink(pageId, item.target)})`;
+          return placeholder(item.name);
+        case 'link': {
+          const text = inlines(pageId, item.text, true);
+          return inLink ? text : `[${text}](${markdownLink(pageId, item.target)})`;
+        }
       }
     })
     .join('');
@@ -137,19 +128,33 @@ function htmlInlines(pageId: string, items: Inline[]): string {
   return items
     .map((item) => {
       switch (item.type) {
+        case 'text':
+          return escapeHtml(item.text);
         case 'code':
           return `<code>${escapeHtml(item.text)}</code>`;
-        case 'link':
-          return `<a href="${escapeHtml(htmlLink(pageId, item.target))}">${htmlInlines(pageId, item.text)}</a>`;
-        case 'placeholder':
-          return `<span class="kanon-placeholder">${escapeHtml(item.name)}</span>`;
         case 'value':
           return `<strong>${escapeHtml(item.text)}</strong>`;
-        default:
-          return escapeHtml(item.text);
+        case 'placeholder':
+          return placeholder(item.name);
+        case 'link':
+          return `<a href="${escapeHtml(htmlLink(pageId, item.target))}">${htmlInlines(pageId, item.text)}</a>`;
       }
     })
     .join('');
+}
+
+function plain(items: Inline[]): string {
+  return items.map((item) => (item.type === 'link' ? plain(item.text) : item.type === 'placeholder' ? `<${item.name}>` : item.text)).join('');
+}
+
+/**
+ * A heading with its anchor. Written as HTML so that the id is exactly the model's; `outline`
+ * false leaves it out of the page's outline, as VitePress does for `ignore-header`.
+ */
+function heading(level: number, id: string, html: string, title: string, outline: boolean): string {
+  const attributes = outline ? '' : ' class="ignore-header"';
+  const anchor = `<a class="header-anchor" href="#${id}" aria-label="${escapeHtml(`Permalink to "${title}"`)}">&#8203;</a>`;
+  return `<h${level} id="${id}"${attributes}>${html} ${anchor}</h${level}>\n\n`;
 }
 
 /** A Markdown paragraph in a classed block: VitePress renders Markdown between blank lines. */
@@ -169,98 +174,99 @@ function indent(text: string, spaces: number): string {
     .join('\n');
 }
 
-function argument(step: StepLine): string {
-  const value = step.argument;
+function argument(value: StepArgument | null | undefined): string {
   if (!value) return '';
   let body: string;
-  if (value.type === 'doc_string' && !value.content) return '';
   if (value.type === 'doc_string') {
+    // An empty doc string is shown as an empty block, so the step does not look cut short.
     body = `\`\`\`${value.media_type ?? 'text'}\n${value.content}\n\`\`\``;
   } else {
-    const widths = value.rows[0]?.map((_, column) => Math.max(...value.rows.map((row) => row[column].length))) ?? [];
-    const lines = value.rows.map((row) => `| ${row.map((cell, column) => cell.padEnd(widths[column])).join(' | ')} |`);
-    body = '```gherkin\n' + lines.join('\n') + '\n```';
+    const columns = value.rows[0]?.length ?? 0;
+    const widths = Array.from({ length: columns }, (_, column) => Math.max(...value.rows.map((row) => row[column]?.length ?? 0)));
+    const lines = value.rows.map((row) => `| ${row.map((cell, column) => cell.padEnd(widths[column] ?? 0)).join(' | ')} |`);
+    body = `\`\`\`gherkin\n${lines.join('\n')}\n\`\`\``;
   }
   return `\n${indent(body, 4)}\n`;
 }
 
+/** Every item is followed by a blank line, so every step list is spaced alike. */
 function steps(pageId: string, lines: StepLine[]): string {
-  return (
-    lines
-      .map((step) => {
-        let text = inlines(pageId, step.text);
-        if (step.definition) text = `[${text}](#${step.definition})`;
-        return `- **${escape(step.keyword)}** ${text}\n${argument(step)}`;
-      })
-      .join('') + '\n'
-  );
+  return lines
+    .map((step) => {
+      let text = inlines(pageId, step.text);
+      if (step.definition) text = `[${text}](#${step.definition})`;
+      return `- **${escape(step.keyword)}** ${text}\n${argument(step.argument)}\n`;
+    })
+    .join('');
 }
 
 const README_LINK = /\]\(([^)#\s]+)(#[^)\s]*)?\)/g;
 
 /** Points links to a README at the page it gives a title to: Home, or its folder's page. */
 function readmeLinks(pageId: string, text: string, ids: Set<string>): string {
-  return text.replace(README_LINK, (match, target: string, anchor = '') => {
+  return text.replace(README_LINK, (match, target: string, anchor: string | undefined) => {
     if (target.includes('://') || !target.endsWith('README.md')) return match;
     const here = posix.dirname(pageId);
-    const resolved = posix.normalize(posix.join(here, target));
-    const folder = posix.dirname(resolved);
+    const folder = posix.dirname(posix.normalize(posix.join(here, target)));
     const page = folder === '.' ? 'index' : `${folder}/index`;
     if (!ids.has(page)) return match;
-    return `](${posix.relative(here, page)}.md${anchor})`;
+    return `](${posix.relative(here, page)}.md${anchor ?? ''})`;
   });
+}
+
+function definitionHeading(id: string, keyword: string, html: string, title: string): string {
+  return heading(3, id, `<span class="kanon-keyword">${escapeHtml(keyword)}</span> ${html}`, `${keyword} ${title}`, false);
+}
+
+function usedBy(items: Inline[][]): Inline[] {
+  return [{ type: 'text', text: 'Used by ' }, ...items.flatMap((item, index): Inline[] => (index ? [{ type: 'text', text: ', ' }, ...item] : item))];
 }
 
 function block(pageId: string, item: Block, ids: Set<string>, api: Map<string, string>): string {
   switch (item.type) {
     case 'heading':
-      return item.toc
-        ? `${'#'.repeat(item.level)} ${inlines(pageId, item.text)} {#${item.id}}\n\n`
-        : // HTML, so the page's outline leaves it out.
-          `<h${item.level} id="${item.id}">${htmlInlines(pageId, item.text)}</h${item.level}>\n\n`;
+      return heading(item.level, item.id, htmlInlines(pageId, item.text), plain(item.text), item.toc);
     case 'meta':
       return meta(pageId, item.items);
     case 'markdown':
-      return `${readmeLinks(pageId, String(item.text).trim(), ids)}\n\n`;
+      return `${readmeLinks(pageId, item.text.trim(), ids)}\n\n`;
     case 'label':
       return classed('kanon-label', escape(item.text));
     case 'steps':
       return steps(pageId, item.steps);
     case 'examples':
-      return `::: details ${item.title}\n\n${(item.rows as StepLine[][]).map((row) => steps(pageId, row)).join('\n')}:::\n\n`;
+      // An HTML comment between rows keeps each row its own list.
+      return `::: details ${item.title}\n\n${item.rows.map((row) => steps(pageId, row)).join('<!-- -->\n\n')}:::\n\n`;
     case 'definition':
       return (
-        `<h3 id="${item.id}"><span class="kanon-keyword">${escapeHtml(item.keyword)}</span> <code>${escapeHtml(item.expression)}</code></h3>\n\n` +
+        definitionHeading(item.id, item.keyword, `<code>${escapeHtml(item.expression)}</code>`, item.expression) +
         (item.meta.length ? meta(pageId, item.meta) : '') +
-        (item.doc ? `${String(item.doc).trim()}\n\n` : '')
+        (item.doc ? `${item.doc.trim()}\n\n` : '')
       );
-    case 'fixture': {
-      let out = `<h3 id="${item.id}"><span class="kanon-keyword">fixture</span> ${escapeHtml(item.name)}</h3>\n\n`;
-      if (item.meta.length) out += meta(pageId, item.meta);
-      if (item.doc) out += `${String(item.doc).trim()}\n\n`;
-      if (item.used_by.length) {
-        const joined: Inline[] = [{ type: 'text', text: 'Used by ' }];
-        (item.used_by as Inline[][]).forEach((entry, index) => {
-          if (index) joined.push({ type: 'text', text: ', ' });
-          joined.push(...entry);
-        });
-        out += meta(pageId, [joined]);
-      }
-      return out;
-    }
+    case 'fixture':
+      return (
+        definitionHeading(item.id, 'fixture', escapeHtml(item.name), item.name) +
+        (item.meta.length ? meta(pageId, item.meta) : '') +
+        (item.doc ? `${item.doc.trim()}\n\n` : '') +
+        (item.used_by.length ? meta(pageId, [usedBy(item.used_by)]) : '')
+      );
     case 'api':
-      return (item.modules as ApiModule[])
-        .filter((module) => module.language === 'typescript' && api.has(module.path))
-        .map((module) => `<h3 id="api-${module.path.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}"><code>${escapeHtml(module.path)}</code></h3>\n\n${api.get(module.path)}\n\n`)
+      return item.modules
+        .filter((module: ApiModule) => module.language === 'typescript' && api.has(module.path))
+        .map((module) => {
+          const id = `api-${module.path.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+          return `${heading(3, id, `<code>${escapeHtml(module.path)}</code>`, module.path, true)}${api.get(module.path) ?? ''}\n\n`;
+        })
         .join('');
     case 'decision': {
-      const section = `## ${inlines(pageId, item.title)} {#${item.id}}\n\n${meta(pageId, item.meta)}${item.summary ? `${item.summary}\n\n` : ''}`;
+      const section =
+        heading(2, item.id, htmlInlines(pageId, item.title), plain(item.title), true) +
+        meta(pageId, item.meta) +
+        (item.summary ? `${item.summary}\n\n` : '');
       return item.superseded ? classed('kanon-superseded', section.trim()) : section;
     }
     case 'links':
-      return (item.items as Inline[][]).map((entry) => `- ${inlines(pageId, entry)}\n`).join('') + '\n';
-    default:
-      return '';
+      return `${item.items.map((entry) => `- ${inlines(pageId, entry)}\n`).join('')}\n`;
   }
 }
 
@@ -270,21 +276,21 @@ function block(pageId: string, item: Block, ids: Set<string>, api: Map<string, s
  * @param ids - Every page id of the site, to point README links at their pages.
  * @param api - The TypeDoc Markdown of each TypeScript module, by file.
  * @returns The page's Markdown.
+ * @internal
  */
-export function render(page: Page, ids: Set<string> = new Set(), api: Map<string, string> = new Map()): string {
+export function render(page: Page, ids = new Set<string>(), api = new Map<string, string>()): string {
   const title = page.kind === 'home' || page.kind === 'document' ? '' : `# ${escape(page.title)}\n\n`;
-  // An API section with nothing TypeDoc could document is left out with its heading.
-  const body =
-    title +
-    page.blocks
-      .map((item, index) => {
-        const next = page.blocks[index + 1];
-        if (item.type === 'heading' && item.id === 'api' && next?.type === 'api' && !block(page.id, next, ids, api)) return '';
-        return block(page.id, item, ids, api);
-      })
-      .join('');
+  const body = page.blocks
+    .map((item, index) => {
+      const next = page.blocks[index + 1];
+      // An API section with nothing TypeDoc could document is left out with its heading.
+      const emptyApi = next?.type === 'api' && !block(page.id, next, ids, api);
+      if (item.type === 'heading' && item.id === 'api' && emptyApi) return '';
+      return block(page.id, item, ids, api);
+    })
+    .join('');
   // Generated text may hold `{{`, which Vue would read as an expression.
-  return `---\ntitle: ${JSON.stringify(page.title)}\n---\n\n:::: v-pre\n\n${body}\n::::\n`;
+  return `---\ntitle: ${JSON.stringify(page.title)}\n---\n\n:::: v-pre\n\n${title}${body}\n::::\n`;
 }
 
 /** Each TypeScript module's API as Markdown, from TypeDoc and typedoc-plugin-markdown. */
@@ -314,13 +320,13 @@ async function typedoc(root: string, modules: string[]): Promise<Map<string, str
         files: paths.map((path) => join(root, path)),
       }),
     );
-    const app = await Application.bootstrapWithPlugins({
+    const options: Partial<TypeDocOptions & PluginOptions> = {
       entryPoints: paths.map((path) => join(root, path)),
       tsconfig,
       plugin: ['typedoc-plugin-markdown'],
       out: join(work, 'out'),
       readme: 'none',
-      outputFileStrategy: 'modules',
+      router: 'module',
       hidePageTitle: true,
       hidePageHeader: true,
       hideBreadcrumbs: true,
@@ -328,6 +334,8 @@ async function typedoc(root: string, modules: string[]): Promise<Map<string, str
       skipErrorChecking: true,
       excludeExternals: true,
       excludePrivate: true,
+      // What a module marks `@internal` is not its API.
+      excludeInternal: true,
       parametersFormat: 'list',
       interfacePropertiesFormat: 'list',
       classPropertiesFormat: 'list',
@@ -335,30 +343,34 @@ async function typedoc(root: string, modules: string[]): Promise<Map<string, str
       enumMembersFormat: 'list',
       propertyMembersFormat: 'list',
       logLevel: 'Error',
-    } as never);
+    };
+    const app = await Application.bootstrapWithPlugins(options);
     const project = await app.convert();
     if (!project) return api;
     await app.generateOutputs(project);
     // With one entry point the project is the module, written to README.md; with several,
     // each module has its own file, named after its path.
     const files: [string, string][] =
-      paths.length === 1
+      paths.length === 1 && paths[0]
         ? [[paths[0], join(work, 'out', 'README.md')]]
-        : (project.children ?? []).flatMap((module) => {
+        : (project.children ?? []).flatMap((module): [string, string][] => {
             // TypeDoc names a module after its path, and an index file after its folder.
             const source = paths.find((path) => {
               const stem = path.replace(/(\.d)?\.[cm]?[jt]sx?$/, '');
               return [stem, stem.replace(/\/index$/, '')].some((name) => name === module.name || name.endsWith(`/${module.name}`));
             });
-            return source ? [[source, join(work, 'out', `${module.name}.md`)] as [string, string]] : [];
+            return source ? [[source, join(work, 'out', `${module.name}.md`)]] : [];
           });
     for (const [source, file] of files) {
       if (!existsSync(file)) continue;
       const markdown = readFileSync(file, 'utf8')
         // Links between TypeDoc's own files lead nowhere once the modules are embedded.
         .replace(/\[([^\]]+)\]\((?!https?:)[^)]*\.md[^)]*\)/g, '$1')
-        // The module sits under the page's API heading.
-        .replace(/^(#{1,6}) /gm, (_, hashes: string) => `${'#'.repeat(Math.min(6, hashes.length + 2))} `);
+        // The module sits under the page's API heading, and its members stay out of the outline.
+        .replace(/^(#{1,6}) (.*)$/gm, (_, hashes: string, text: string) => {
+          const level = Math.min(6, hashes.length + 2);
+          return level > 3 ? `<h${level} class="ignore-header">${escapeHtml(text.replace(/\\(.)/g, '$1'))}</h${level}>` : `${'#'.repeat(level)} ${text}`;
+        });
       api.set(sources.get(source) ?? source, markdown.trim());
     }
   } finally {
@@ -371,7 +383,7 @@ function link(id: string): string {
   return url(id).replace(/\.html$/, '');
 }
 
-function sidebar(items: NavItem[]): Record<string, unknown>[] {
+function sidebar(items: NavItem[]): DefaultTheme.SidebarItem[] {
   return items.map((item) => ({
     text: item.title + (item.muted ? ' (superseded)' : ''),
     ...(item.page ? { link: link(item.page) } : {}),
@@ -394,7 +406,7 @@ function firstPage(item: NavItem): string | null {
  * @param options - VitePress options to merge, and the project's folder.
  * @returns The configuration for `defineConfig`.
  */
-export async function kanon(options: Options = {}): Promise<Record<string, any>> {
+export async function kanon(options: Options = {}): Promise<Config> {
   const { root: rootOption, ...rest } = options;
   const project = load(rootOption ?? process.cwd());
   if (!project) throw new Error('kanon: no kanon.toml found for this site');
@@ -402,12 +414,12 @@ export async function kanon(options: Options = {}): Promise<Record<string, any>>
   const model = join(output, 'pages.json');
   if (!existsSync(model)) throw new Error(`kanon: ${model} does not exist: run the tests with KANON_PAGES=1 first`);
   const site = JSON.parse(readFileSync(model, 'utf8')) as Site;
-  if (site.format !== 1) throw new Error(`kanon: ${model} is in a format this package does not read`);
+  if (site.format !== FORMAT) throw new Error(`kanon: ${model} is in a format this package does not read`);
   const sourceFolder = join(output, 'site');
   rmSync(sourceFolder, { recursive: true, force: true });
   const ids = new Set(site.pages.map((page) => page.id));
   const modules = site.pages.flatMap((page) =>
-    page.blocks.filter((item) => item.type === 'api').flatMap((item) => (item.modules as ApiModule[]).filter((module) => module.language === 'typescript').map((module) => module.path)),
+    page.blocks.flatMap((item) => (item.type === 'api' ? item.modules.filter((module) => module.language === 'typescript').map((module) => module.path) : [])),
   );
   const api = await typedoc(project.root, [...new Set(modules)]);
   for (const page of site.pages) {
@@ -416,11 +428,11 @@ export async function kanon(options: Options = {}): Promise<Record<string, any>>
     writeFileSync(file, render(page, ids, api));
   }
   const sections = site.nav.filter((item) => item.page !== 'index');
-  const themeConfig = (rest.themeConfig ?? {}) as Record<string, unknown>;
+  const head: HeadConfig[] = [...(rest.head ?? []), ['style', {}, STYLESHEET]];
   return {
     ...rest,
     srcDir: sourceFolder,
-    head: [...((rest.head as unknown[]) ?? []), ['style', {}, STYLESHEET]],
+    head,
     themeConfig: {
       search: { provider: 'local' },
       outline: [2, 3],
@@ -429,7 +441,7 @@ export async function kanon(options: Options = {}): Promise<Record<string, any>>
         return page ? [{ text: item.title, link: link(page) }] : [];
       }),
       sidebar: sidebar(sections),
-      ...themeConfig,
+      ...rest.themeConfig,
     },
   };
 }

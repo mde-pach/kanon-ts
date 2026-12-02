@@ -6,3 +6,7 @@ dist/
 /.kanon/
 /.vitepress/cache/
 /.vitepress/dist/
+# Written by napi build.
+/packages/core/index.js
+/packages/core/index.d.ts
+/packages/core/browser.js

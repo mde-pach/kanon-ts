@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from '@kanon/core/cli';
+import type { Block, Inline, Page, Site, StepLine } from '@kanon/core/model';
 import { createBdd } from '@kanon/vitest';
 import { test } from 'vitest';
 
@@ -31,6 +32,8 @@ interface Sample {
 }
 
 const it = test.extend<{ sample: Sample }>({
+  // vitest reads a fixture's dependencies from its first parameter, which must be destructured.
+  // eslint-disable-next-line no-empty-pattern
   sample: async ({}, use) => {
     mkdirSync(samples, { recursive: true });
     const parent = mkdtempSync(join(samples, 'sample-'));
@@ -240,10 +243,11 @@ function testRun(sample: Sample, pages: boolean, only?: string, saveReport?: str
   if (jest) sample.write('jest.config.mjs', "export default { preset: '@kanon/jest' };\n");
   else sample.write('vitest.config.mjs', "import { kanon } from '@kanon/vitest';\nexport default { plugins: [kanon()] };\n");
   const report = join(dirname(sample.root), 'report.json');
-  const environment: Record<string, string | undefined> = { ...process.env, KANON_STEP_LOG: sample.log };
-  for (const key of Object.keys(environment)) {
-    if (key.startsWith('VITEST') || key === 'KANON_REPORT_DIR' || key === 'NODE_ENV' || key === 'TEST') delete environment[key];
-  }
+  // The sample's run starts clean of this run's own test variables.
+  const inherited = Object.entries(process.env).filter(
+    ([key]) => !key.startsWith('VITEST') && !['KANON_REPORT_DIR', 'NODE_ENV', 'TEST'].includes(key),
+  );
+  const environment: Record<string, string | undefined> = { ...Object.fromEntries(inherited), KANON_STEP_LOG: sample.log };
   if (pages) environment.KANON_PAGES = '1';
   else delete environment.KANON_PAGES;
   if (saveReport) environment.KANON_REPORT = join(sample.root, saveReport);
@@ -256,7 +260,7 @@ function testRun(sample: Sample, pages: boolean, only?: string, saveReport?: str
   const completed = spawnSync(process.execPath, command, { cwd: sample.root, env: environment, encoding: 'utf8' });
   sample.code = completed.status ?? 1;
   sample.output = `${completed.stdout}${completed.stderr}`;
-  sample.report = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : null;
+  sample.report = existsSync(report) ? (JSON.parse(readFileSync(report, 'utf8')) as Sample['report']) : null;
 }
 
 When('the tests run', ({ sample }) => testRun(sample, false));
@@ -290,53 +294,59 @@ Then('{int} scenario(s) fail(s) because it ran code from {string}', ({ sample },
 
 Then('the steps ran:', ({ sample }, expected: string) => equal(readFileSync(sample.log, 'utf8'), expected));
 
-interface ModelPage {
-  id: string;
-  blocks: Record<string, any>[];
+function model(sample: Sample): Site {
+  return JSON.parse(readFileSync(join(sample.root, '.kanon', 'pages.json'), 'utf8')) as Site;
 }
 
-function model(sample: Sample): { pages: ModelPage[] } {
-  return JSON.parse(readFileSync(join(sample.root, '.kanon', 'pages.json'), 'utf8'));
-}
-
-function modelPage(sample: Sample, id: string): ModelPage {
-  const found = model(sample).pages.find((page) => page.id === id);
-  if (!found) throw new Error(`no page ${id} in ${model(sample).pages.map((page) => page.id).join(', ')}`);
+function modelPage(sample: Sample, id: string): Page {
+  const pages = model(sample).pages;
+  const found = pages.find((page) => page.id === id);
+  if (!found) throw new Error(`no page ${id} in ${pages.map((page) => page.id).join(', ')}`);
   return found;
 }
 
-function plain(inlines: Record<string, any>[]): string {
+function plain(inlines: Inline[]): string {
   return inlines
     .map((inline) => {
-      if (inline.type === 'value') return `[${inline.text}]`;
-      if (inline.type === 'placeholder') return `<${inline.name}>`;
-      if (inline.type === 'link') return plain(inline.text);
-      return inline.text;
+      switch (inline.type) {
+        case 'value':
+          return `[${inline.text}]`;
+        case 'placeholder':
+          return `<${inline.name}>`;
+        case 'link':
+          return plain(inline.text);
+        default:
+          return inline.text;
+      }
     })
     .join('');
 }
 
-function stepLines(steps: Record<string, any>[]): string[] {
+function stepLines(steps: StepLine[]): string[] {
   return steps.flatMap((step) => {
     const lines = [`${step.keyword} ${plain(step.text)}`];
     const argument = step.argument;
-    if (argument?.type === 'doc_string') lines.push(...String(argument.content).split('\n').map((line) => `    ${line}`));
-    else if (argument) lines.push(...(argument.rows as string[][]).map((row) => `    | ${row.join(' | ')} |`));
+    if (argument?.type === 'doc_string') lines.push(...argument.content.split('\n').map((line) => `    ${line}`));
+    else if (argument) lines.push(...argument.rows.map((row) => `    | ${row.join(' | ')} |`));
     return lines;
   });
 }
 
+function isHeading(block: Block | undefined, text: string): boolean {
+  return block?.type === 'heading' && plain(block.text) === text;
+}
+
 Then('the page {string} shows the scenario {string}:', ({ sample }, id: string, name: string, expected: string) => {
   const blocks = modelPage(sample, id).blocks;
-  const index = blocks.findIndex((block) => block.type === 'heading' && plain(block.text) === name);
+  const index = blocks.findIndex((block) => isHeading(block, name));
   if (index === -1) throw new Error(`no scenario ${name} on ${id}`);
   const steps = blocks.slice(index + 1).find((block) => block.type === 'steps');
-  equal(stepLines(steps?.steps ?? []).join('\n'), expected);
+  equal(stepLines(steps?.type === 'steps' ? steps.steps : []).join('\n'), expected);
 });
 
 Then('the page {string} shows the text {string}', ({ sample }, id: string, text: string) => {
   const blocks = modelPage(sample, id).blocks;
-  if (!blocks.some((block) => block.type === 'markdown' && String(block.text).includes(text))) {
+  if (!blocks.some((block) => block.type === 'markdown' && block.text.includes(text))) {
     throw new Error(`no text ${text} on ${id}`);
   }
 });
@@ -344,17 +354,17 @@ Then('the page {string} shows the text {string}', ({ sample }, id: string, text:
 Then('the decision list shows:', ({ sample }, expected: string) => {
   const lines = modelPage(sample, 'docs/decisions/index').blocks.flatMap((block) => {
     if (block.type !== 'decision') return [];
-    const line = [plain(block.title), ...(block.meta as Record<string, any>[][]).map((item) => plain(item))].join(' · ');
-    return block.summary ? [line, block.summary as string] : [line];
+    const line = [plain(block.title), ...block.meta.map((item) => plain(item))].join(' · ');
+    return block.summary ? [line, block.summary] : [line];
   });
   equal(lines.join('\n'), expected);
 });
 
 Then('the page {string} lists the scenario {string} from {string}', ({ sample }, id: string, name: string, source: string) => {
   const blocks = modelPage(sample, id).blocks;
-  const index = blocks.findIndex((block) => block.type === 'heading' && plain(block.text) === source);
+  const index = blocks.findIndex((block) => isHeading(block, source));
   const links = blocks[index + 1];
-  if (index === -1 || !(links.items as Record<string, any>[][]).some((item) => plain(item).split(' · ')[0] === name)) {
+  if (links?.type !== 'links' || !links.items.some((item) => plain(item).split(' · ')[0] === name)) {
     throw new Error(`no scenario ${name} from ${source} on ${id}`);
   }
 });

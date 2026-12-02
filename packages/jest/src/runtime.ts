@@ -11,6 +11,7 @@ import { scenarios, type FeatureData } from '@kanon/core/scenario';
 /**
  * Registers one Jest test per scenario (pickle) of a feature file.
  * @param data - The feature file, parsed, with where it sits and its step files.
+ * @internal
  */
 export function runFeature(data: FeatureData): void {
   const feature = scenarios(data, load(data.root));
@@ -21,7 +22,7 @@ export function runFeature(data: FeatureData): void {
       });
     }
     for (const scenario of feature.scenarios) {
-      if (scenario.skipped) test.skip(scenario.pickle.name, () => {});
+      if (scenario.skipped) test.skip(scenario.pickle.name, () => undefined);
       // No parameter: Jest would read one as a `done` callback.
       else test(scenario.pickle.name, () => scenario.run({}));
     }

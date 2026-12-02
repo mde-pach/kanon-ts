@@ -15,6 +15,7 @@ const COMMANDS_THAT_CHECK = new Set(['check', 'baseline']);
  * @param argv - The arguments, without the program name.
  * @param cwd - The folder to run in.
  * @returns The exit code, standard output and standard error.
+ * @internal
  */
 export async function main(argv: string[], cwd: string = process.cwd()) {
   const found = binding.featureFiles(cwd);

@@ -11,7 +11,10 @@ import { parseEnvelopes } from './gherkin.js';
 import { docComment, type Match } from './port.js';
 import { relativePath, type Project } from './project.js';
 
-/** What one worker recorded. */
+/**
+ * What one worker recorded.
+ * @internal
+ */
 export interface Fragment {
   /** The feature files this worker ran. */
   uris: string[];
@@ -33,6 +36,7 @@ function timestamp() {
  * @param pickle - The pickle that ran.
  * @param matches - Its steps matched to definitions.
  * @param statuses - Each step's Cucumber status, in order.
+ * @internal
  */
 export function record(project: Project, pickle: Pickle, matches: Match[], statuses: string[]): void {
   if (!fragment.uris.includes(pickle.uri)) fragment.uris.push(pickle.uri);
@@ -82,6 +86,7 @@ export function record(project: Project, pickle: Pickle, matches: Match[], statu
  * Writes this worker's fragment to `folder`.
  * @param folder - Where fragments are gathered.
  * @param name - A name unique to this worker's file.
+ * @internal
  */
 export function flush(folder: string, name: string): void {
   mkdirSync(folder, { recursive: true });
@@ -95,13 +100,14 @@ export function flush(folder: string, name: string): void {
  * @param folder - Where fragments were gathered.
  * @param success - Whether every test passed.
  * @returns The report, as JSON.
+ * @internal
  */
 export function buildReport(project: Project, folder: string, success: boolean): string {
   const definitions: Record<string, unknown> = {};
   const steps: Record<string, unknown> = {};
   const uris = new Set<string>();
   const runs: unknown[] = [];
-  let names: string[] = [];
+  let names: string[];
   try {
     names = readdirSync(folder).filter((name) => name.endsWith('.json'));
   } catch {
@@ -131,6 +137,7 @@ export function buildReport(project: Project, folder: string, success: boolean):
  * @param folder - Where fragments were gathered.
  * @param success - Whether every test passed.
  * @returns What happened, one line each, for the terminal.
+ * @internal
  */
 export function finish(project: Project, folder: string, success: boolean): string[] {
   const lines: string[] = [];
@@ -148,7 +155,10 @@ export function finish(project: Project, folder: string, success: boolean): stri
   return lines;
 }
 
-/** Whether this run gathers fragments, for a report or for the pages. */
+/**
+ * Whether this run gathers fragments, for a report or for the pages.
+ * @internal
+ */
 export function reporting(): boolean {
   return process.env.KANON_PAGES === '1' || Boolean(process.env.KANON_REPORT);
 }

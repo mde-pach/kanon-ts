@@ -17,12 +17,14 @@ cd ../your-project
 bun link @kanon/core @kanon/vitest
 ```
 
-For Jest, build and link `packages/jest` and `@kanon/jest` the same way.
+For Jest, build and link `packages/jest` and `@kanon/jest` the same way; for the documentation
+site, `packages/vitepress` and `@kanon/vitepress`, with `vitepress` installed in your project.
+Linking `@kanon/core` puts the `kanon` command in `node_modules/.bin`.
 
 ## Declare the project
 
 Kanon reads `kanon.toml` at the project's root. An empty file is enough; its defaults are on
-the [Configuration](https://mde-pach.github.io/kanon/docs/guides/configuration/) page. A
+the [Configuration](https://mde-pach.github.io/kanon/docs/guides/configuration) page. A
 project whose code is not in `src/` says where it is:
 
 ```toml
@@ -59,9 +61,9 @@ Feature: Cart
     Then the cart holds 0 items
 ```
 
-A step receives the test's fixtures first, then the values its Cucumber Expression matched.
-(In Python the order is the other way round: values first.) Fixtures come from vitest's
-`test.extend`, and `createBdd(test)` binds the steps to them. Steps that use no fixture can
+A step receives the test's fixtures first, then the values its Cucumber Expression matched,
+then its doc string or data table. Fixtures come from vitest's `test.extend`, and
+`createBdd(test)` binds the steps to them, with their types. Steps that use no fixture can
 import `Given`, `When` and `Then` from `@kanon/vitest` directly.
 
 ```ts
@@ -74,8 +76,10 @@ const test = base.extend<{ cart: Cart }>({
 });
 const { Given, Then } = createBdd(test);
 
-// The cart comes from the fixture: a new one for each scenario.
-Given('a new cart', () => {});
+// vitest makes a new cart for each scenario that uses one.
+Given('a new cart', ({ cart }) => {
+  if (cart.size !== 0) throw new Error('a new cart holds nothing');
+});
 Then('the cart holds {int} items', ({ cart }, count: number) => {
   if (cart.size !== count) throw new Error(`expected ${count}, got ${cart.size}`);
 });
@@ -109,8 +113,8 @@ TypeScript need a TypeScript transform in `jest.config.mjs`, as any Jest project
 ## Run
 
 ```sh
-vitest run           # or: NODE_OPTIONS=--experimental-vm-modules jest
-npx kanon check
+bunx vitest run      # or: NODE_OPTIONS=--experimental-vm-modules bunx jest
+bunx kanon check
 ```
 
 The runner runs every scenario. A unit scenario runs only its own folder's code, not its
@@ -120,6 +124,9 @@ connect to the project's own hosts, `local_hosts` in `kanon.toml`.
 `kanon check` checks the folders, the imports of steps, the decision records, the links and the
 doc comments' `@param` names. It prints one line per violation and exits with 1 when it finds
 any. To adopt Kanon in an existing project, `kanon baseline` records today's violations;
-`kanon check` then fails only on new ones.
+`kanon check` then fails only on new ones. The
+[kanon command](https://mde-pach.github.io/kanon/docs/guides/command) page describes every
+command.
 
-Each rule, with its exact messages, is shown by the scenarios in the Reference.
+Each rule, with its exact messages, is shown by the scenarios on the
+[Shared features](../../core/compatibility/features/README.md) page.

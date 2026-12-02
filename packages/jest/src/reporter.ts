@@ -17,6 +17,10 @@ interface RunResults {
   numRuntimeErrorTestSuites: number;
 }
 
+/**
+ * Saves the run's report and writes the pages, as the module says.
+ * @internal
+ */
 export default class KanonReporter {
   private readonly folder: string | null;
 
