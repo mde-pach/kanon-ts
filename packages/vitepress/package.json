@@ -29,7 +29,8 @@
   "dependencies": {
     "@kanon/core": "workspace:^",
     "typedoc": "^0.28.20",
-    "typedoc-plugin-markdown": "^4.14.1"
+    "shiki": "^2.5.0",
+    "typescript": "~6.0.3"
   },
   "peerDependencies": {
     "vitepress": "^1.6.4"

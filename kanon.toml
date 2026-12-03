@@ -1,7 +1,23 @@
-# Kanon checks and documents these packages with itself. The core's shared features, in the
-# core submodule, are these packages' scenarios, and the core's decision records are theirs.
-source = "."
-decisions = "core/docs/decisions"
+# Kanon checks and documents these packages with itself: their code, and the scenarios beside
+# each entry point, which test the packages as their users use them.
+source = "packages"
+
+# The published packages: what a project installs and calls.
+[[entrypoint]]
+name = "@kanon/vitest"
+path = "packages/vitest/src"
+
+[[entrypoint]]
+name = "@kanon/jest"
+path = "packages/jest"
+
+[[entrypoint]]
+name = "@kanon/vitepress"
+path = "packages/vitepress/src"
+
+[[entrypoint]]
+name = "@kanon/core"
+path = "packages/core/ts"
 
 [docs]
 include = ["docs/guides/getting-started.md", "docs/guides/documentation-site.md", "docs/guides/contributing.md"]

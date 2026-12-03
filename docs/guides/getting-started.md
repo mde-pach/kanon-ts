@@ -139,5 +139,5 @@ any. To adopt Kanon in an existing project, `kanon baseline` records today's vio
 [kanon command](https://mde-pach.github.io/kanon/docs/guides/command) page describes every
 command.
 
-Each rule, with its exact messages, is shown by the scenarios on the
-[Shared features](../../core/compatibility/features/README.md) page.
+Each rule, with its exact messages, is shown by the scenarios of the `@kanon/core` entry point
+on this site.

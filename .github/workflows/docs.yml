@@ -35,7 +35,7 @@ jobs:
       - run: bun run build
         working-directory: packages/vitepress
       - name: Run the scenarios and write the pages
-        run: bun run vitest run --config tests/vitest.config.mts
+        run: bun run vitest run
         env:
           KANON_PAGES: '1'
       - name: Build the site
