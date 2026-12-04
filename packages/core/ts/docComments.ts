@@ -10,7 +10,6 @@ import type { Project } from './project.js';
 
 /**
  * A diagnostic in the form the core reads.
- * @internal
  */
 export interface Diagnostic {
   path: string;
@@ -25,7 +24,6 @@ const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
  * Checks the doc comments of every TypeScript and JavaScript file in the project.
  * @param project - The project.
  * @returns The diagnostics.
- * @internal
  */
 export async function check(project: Project): Promise<Diagnostic[]> {
   const files = [...project.files.keys()].filter((path) => CODE.test(path)).sort();

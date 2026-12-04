@@ -11,7 +11,7 @@ function process(_source: string, path: string, options: { config: { rootDir: st
   return { code: featureModule(path, featureData(path, load(root), root), '@kanon/jest/runtime') };
 }
 
-/** The transformer Jest loads. @internal */
+/** The transformer Jest loads. */
 export default {
   process,
   processAsync: (source: string, path: string, options: { config: { rootDir: string } }) => Promise.resolve(process(source, path, options)),

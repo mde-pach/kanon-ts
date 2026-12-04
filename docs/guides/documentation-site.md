@@ -1,14 +1,15 @@
 # Building the documentation site
 
 Kanon writes the project's documentation model after a run in which every scenario passed.
-With Jest, the first line is
-`KANON_PAGES=1 NODE_OPTIONS=--experimental-vm-modules bunx jest`. `@kanon/vitepress` turns it into a [VitePress](https://vitepress.dev) site, with
+`@kanon/vitepress` turns it into a [VitePress](https://vitepress.dev) site, with
 [TypeDoc](https://typedoc.org) for the API.
 
 ```sh
 KANON_PAGES=1 bunx vitest run    # writes .kanon/pages.json, only if every scenario passed
 bunx vitepress build
 ```
+
+With Jest, the first line is `KANON_PAGES=1 NODE_OPTIONS=--experimental-vm-modules bunx jest`.
 
 ```ts
 // .vitepress/config.mts

@@ -39,11 +39,7 @@ jobs:
         working-directory: packages/vitepress
       - run: bun run lint
       - run: bun run typecheck
-      - name: The core's shared features with vitest
-        run: bun run vitest run --config tests/vitest.config.mts
-      - name: The core's shared features with Jest
-        run: bun run vitest run --config tests/vitest.config.mts
-        env:
-          KANON_RUNNER: jest
+      - name: The packages' scenarios, beside their entry points
+        run: bun run vitest run
       - name: Kanon's checks on these packages
-        run: node packages/core/dist/cli.js check
+        run: node packages/core/dist/command/index.js check

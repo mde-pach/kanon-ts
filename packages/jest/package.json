@@ -8,7 +8,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./jest-preset": "./jest-preset.js",
+    "./jest-preset": "./dist/jest-preset.js",
     "./transform": "./dist/transform.js",
     "./runtime": {
       "types": "./dist/runtime.d.ts",
@@ -18,8 +18,7 @@
     "./reporter": "./dist/reporter.js"
   },
   "files": [
-    "dist",
-    "jest-preset.js"
+    "dist"
   ],
   "engines": {
     "node": ">= 22.12"

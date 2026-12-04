@@ -18,8 +18,8 @@ interface RunResults {
 }
 
 /**
- * Saves the run's report and writes the pages, as the module says.
- * @internal
+ * The reporter Jest runs, as the preset sets it: at the end of the run, it saves the run's
+ * report and writes the documentation model.
  */
 export default class KanonReporter {
   private readonly folder: string | null;

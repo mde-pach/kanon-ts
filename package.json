@@ -13,7 +13,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tests",
+    "typecheck": "tsc -p .",
     "generate:model": "node scripts/generate-model.mjs"
   }
 }

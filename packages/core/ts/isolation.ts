@@ -17,7 +17,6 @@ interface ScriptCoverage {
 
 /**
  * Starts recording one scenario: the counts so far are discarded.
- * @internal
  */
 export async function start(): Promise<void> {
   if (session === null) {
@@ -34,7 +33,6 @@ export async function start(): Promise<void> {
  * @param project - The project.
  * @param owner - The scenario's folder.
  * @returns Files from other folders, relative to the root, sorted.
- * @internal
  */
 export async function stop(project: Project, owner: string): Promise<string[]> {
   if (session === null) return [];
@@ -60,7 +58,6 @@ export async function stop(project: Project, owner: string): Promise<string[]> {
  * Words the failure.
  * @param files - The other folders' files the scenario ran.
  * @returns The message.
- * @internal
  */
 export function message(files: string[]): string {
   return `A unit scenario ran code from another folder: ${files.join(', ')}. Replace it with a test double.`;

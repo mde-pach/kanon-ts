@@ -34,9 +34,9 @@
       "types": "./dist/gherkin.d.ts",
       "default": "./dist/gherkin.js"
     },
-    "./cli": {
-      "types": "./dist/cli.d.ts",
-      "default": "./dist/cli.js"
+    "./command": {
+      "types": "./dist/command/index.d.ts",
+      "default": "./dist/command/index.js"
     },
     "./scenario": {
       "types": "./dist/scenario.d.ts",
@@ -48,7 +48,7 @@
     }
   },
   "bin": {
-    "kanon": "dist/cli.js"
+    "kanon": "dist/command/index.js"
   },
   "files": [
     "index.js",
