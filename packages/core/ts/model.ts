@@ -2,13 +2,8 @@
  * The documentation model, `pages.json`, that Kanon's core writes and each package renders.
  * Generated from the core's JSON Schema by `scripts/generate-model.mjs`: do not edit.
  * @packageDocumentation
- * @internal
  */
 
-/**
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "PageKind".
- */
 export type PageKind =
   | 'home'
   | 'document'
@@ -24,9 +19,6 @@ export type PageKind =
   | 'about';
 /**
  * A block of a page, in reading order.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "Block".
  */
 export type Block =
   | HeadingBlock
@@ -43,29 +35,16 @@ export type Block =
   | LinksBlock;
 /**
  * A piece of text in a line.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "Inline".
  */
 export type Inline = TextInline | CodeInline | ValueInline | PlaceholderInline | LinkInline;
 /**
  * Where a link goes.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "Target".
  */
 export type Target = PageTarget | AnchorTarget | UrlTarget;
 /**
  * A step's doc string or data table.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "StepArgument".
  */
 export type StepArgument = DocStringArgument | DataTableArgument;
-/**
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "CodeLinkKind".
- */
 export type CodeLinkKind = 'fixture' | 'support' | 'concept';
 
 /**
@@ -99,9 +78,6 @@ export interface Generated {
 }
 /**
  * One page.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "Page".
  */
 export interface Page {
   /**
@@ -219,9 +195,6 @@ export interface StepsBlock {
 }
 /**
  * One step of a scenario.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "StepLine".
  */
 export interface StepLine {
   /**
@@ -250,9 +223,6 @@ export interface DataTableArgument {
 }
 /**
  * The step definition a step ran, shown when the step is opened.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "StepDetail".
  */
 export interface StepDetail {
   doc?: string | null;
@@ -260,9 +230,6 @@ export interface StepDetail {
 }
 /**
  * Source code shown on a page, with the names in it that lead elsewhere.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "SourceCode".
  */
 export interface SourceCode {
   /**
@@ -283,9 +250,6 @@ export interface SourceCode {
 }
 /**
  * A name in source code that leads to where it is defined.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "CodeLink".
  */
 export interface CodeLink {
   /**
@@ -317,9 +281,6 @@ export interface EntriesBlock {
 }
 /**
  * One item of a list of entries.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "Entry".
  */
 export interface Entry {
   title: Inline[];
@@ -344,9 +305,6 @@ export interface ApiBlock {
 }
 /**
  * A module or file whose doc comments the API section shows.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "ApiModule".
  */
 export interface ApiModule {
   /**
@@ -382,9 +340,6 @@ export interface LinksBlock {
 }
 /**
  * The navigation: sections and pages, in order.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "NavItem".
  */
 export interface NavItem {
   title: string;
@@ -397,24 +352,4 @@ export interface NavItem {
    * Shown greyed out, as superseded decision records are.
    */
   muted: boolean;
-}
-/**
- * When and from what the site was generated, for the line every page ends with.
- *
- * This interface was referenced by `Site`'s JSON-Schema
- * via the `definition` "Generated".
- */
-export interface Generated1 {
-  /**
-   * The day the pages were written, `YYYY-MM-DD`.
-   */
-  date: string;
-  /**
-   * The commit checked out, when the project is a Git repository.
-   */
-  commit?: string | null;
-  /**
-   * That commit in the repository's web view, when its remote is known.
-   */
-  commit_url?: string | null;
 }

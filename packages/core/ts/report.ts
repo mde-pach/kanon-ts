@@ -14,7 +14,6 @@ import { relativePath, type Project } from './project.js';
 
 /**
  * What one worker recorded.
- * @internal
  */
 export interface Fragment {
   /** The feature files this worker ran. */
@@ -37,7 +36,6 @@ function timestamp() {
  * @param pickle - The pickle that ran.
  * @param matches - Its steps matched to definitions.
  * @param statuses - Each step's Cucumber status, in order.
- * @internal
  */
 export function record(project: Project, pickle: Pickle, matches: Match[], statuses: string[]): void {
   if (!fragment.uris.includes(pickle.uri)) fragment.uris.push(pickle.uri);
@@ -45,7 +43,10 @@ export function record(project: Project, pickle: Pickle, matches: Match[], statu
     const step: Record<string, unknown> = { id: `test-step-${item.step.id}`, pickleStepId: item.step.id };
     const definition = item.definition;
     if (definition) {
-      step.stepDefinitionIds = [definition.id];
+      // Each worker numbers its own definitions: their file and line name them across workers.
+      const uri = relativePath(project, definition.file);
+      const id = `${uri}:${definition.line}`;
+      step.stepDefinitionIds = [id];
       step.stepMatchArgumentsLists = [
         {
           stepMatchArguments: item.arguments.map((argument) => ({
@@ -54,13 +55,13 @@ export function record(project: Project, pickle: Pickle, matches: Match[], statu
           })),
         },
       ];
-      fragment.stepDefinitions[definition.id] = {
-        id: definition.id,
+      fragment.stepDefinitions[id] = {
+        id,
         pattern: { source: definition.expression, type: 'CUCUMBER_EXPRESSION' },
-        sourceReference: { uri: relativePath(project, definition.file), location: { line: definition.line } },
+        sourceReference: { uri, location: { line: definition.line } },
       };
-      fragment.steps[definition.id] = {
-        step_definition_id: definition.id,
+      fragment.steps[id] = {
+        step_definition_id: id,
         keyword: definition.keyword,
         fixtures: definition.fixtures,
         doc: docComment(definition.file, definition.line),
@@ -87,7 +88,6 @@ export function record(project: Project, pickle: Pickle, matches: Match[], statu
  * Writes this worker's fragment to `folder`.
  * @param folder - Where fragments are gathered.
  * @param name - A name unique to this worker's file.
- * @internal
  */
 export function flush(folder: string, name: string): void {
   mkdirSync(folder, { recursive: true });
@@ -101,7 +101,6 @@ export function flush(folder: string, name: string): void {
  * @param folder - Where fragments were gathered.
  * @param success - Whether every test passed.
  * @returns The report, as JSON.
- * @internal
  */
 export function buildReport(project: Project, folder: string, success: boolean): string {
   const definitions: Record<string, unknown> = {};
@@ -142,7 +141,6 @@ export function buildReport(project: Project, folder: string, success: boolean):
  * @param folder - Where fragments were gathered.
  * @param success - Whether every test passed.
  * @returns What happened, one line each, for the terminal.
- * @internal
  */
 export function finish(project: Project, folder: string, success: boolean): string[] {
   const lines: string[] = [];
@@ -162,7 +160,6 @@ export function finish(project: Project, folder: string, success: boolean): stri
 
 /**
  * Whether this run gathers fragments, for a report or for the pages.
- * @internal
  */
 export function reporting(): boolean {
   return process.env.KANON_PAGES === '1' || Boolean(process.env.KANON_REPORT);

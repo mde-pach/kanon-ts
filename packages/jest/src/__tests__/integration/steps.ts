@@ -1,6 +1,6 @@
 /** The step definitions of these scenarios: each works on the sample project, through its fixture. */
 import { createBdd } from '@kanon/vitest';
-import { equal, withSample } from '../../../../sample';
+import { equal, withSample } from '../../../../../sample';
 
 const { Given, When, Then } = createBdd(withSample('jest'));
 
@@ -62,3 +62,15 @@ Then('the page {string} lists the scenario {string} from {string}', ({ sample },
 });
 
 Then('no pages are written', ({ sample }) => sample.check(!sample.hasPages()));
+
+Then('on the page {string}, the step {string} opens on its step definition in {string}', ({ sample }, title: string, expression: string, folder: string) => {
+  const source = sample.openedStep(title, expression).detail?.code.source ?? '';
+  if (!source.startsWith(`${folder}/`)) throw new Error(source);
+});
+
+Then('the navigation section {string} opens with the page {string}', ({ sample }, section: string, title: string) => {
+  const page = sample.navSection(section).page;
+  if (page !== sample.page(title).id) throw new Error(`${section} opens with ${page}`);
+});
+
+Then('the navigation section {string} holds:', ({ sample }, section: string, expected: string) => equal(sample.navOutline(sample.navSection(section).children), expected));

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBdd } from '@kanon/vitest';
-import { equal, withSample } from '../../../../../sample';
+import { equal, withSample } from '../../../../../../sample';
 
 const { Given, When, Then } = createBdd(withSample('vitest'));
 

@@ -41,6 +41,7 @@ const STYLESHEET = `
 .vp-doc .kanon-label p { margin: 0.2em 0; }
 .vp-doc .kanon-keyword { font-size: 0.7em; font-weight: 700; color: var(--vp-c-white); background: var(--vp-c-brand-1);
   border-radius: 4px; padding: 1px 6px; margin-right: 8px; vertical-align: middle; }
+.vp-doc .kanon-value { color: var(--vp-c-green-1); font-weight: 600; }
 .vp-doc .kanon-placeholder { font-family: var(--vp-font-family-mono); font-size: 0.85em; color: var(--vp-c-brand-1);
   background: var(--vp-code-bg); padding: 1px 4px; border-radius: 3px; }
 .vp-doc .kanon-superseded, .vp-doc .kanon-superseded a { color: var(--vp-c-text-3); }
@@ -193,7 +194,7 @@ function inlines(pageId: string, items: Inline[], inLink = false): string {
         case 'code':
           return code(item.text);
         case 'value':
-          return `**${escape(item.text)}**`;
+          return `<span class="kanon-value">${escapeHtml(item.text)}</span>`;
         case 'placeholder':
           return placeholder(item.name);
         case 'link': {
@@ -214,7 +215,7 @@ function htmlInlines(pageId: string, items: Inline[]): string {
         case 'code':
           return `<code>${escapeHtml(item.text)}</code>`;
         case 'value':
-          return `<strong>${escapeHtml(item.text)}</strong>`;
+          return `<span class="kanon-value">${escapeHtml(item.text)}</span>`;
         case 'placeholder':
           return placeholder(item.name);
         case 'link':
@@ -384,8 +385,10 @@ export function render(page: Page, generated: Generated): string {
       return block(page, item);
     })
     .join('') + provenance(page, generated);
+  // A link that leaves the site opens in a new tab, as VitePress opens Markdown links to other sites.
+  const linked = body.replace(/<a (?![^>]*\btarget=)([^>]*\bhref="https?:\/\/)/g, '<a target="_blank" rel="noreferrer" $1');
   // Generated text may hold `{{`, which Vue would read as an expression.
-  return `---\ntitle: ${JSON.stringify(page.title)}\n---\n\n:::: v-pre\n\n${title}${body}\n::::\n`;
+  return `---\ntitle: ${JSON.stringify(page.title)}\n---\n\n:::: v-pre\n\n${title}${linked}\n::::\n`;
 }
 
 function link(id: string): string {

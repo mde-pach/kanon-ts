@@ -10,8 +10,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { main } from '@kanon/core/cli';
-import type { Block, Inline, Page, Site, StepLine } from '@kanon/core/model';
+import { main } from '@kanon/core/command';
+import type { Block, Inline, NavItem, Page, Site, StepLine } from '@kanon/core/model';
 import { test } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -351,6 +351,19 @@ When(${JSON.stringify(expression)}, () => {
     const [only] = pages;
     if (pages.length !== 1 || !only) throw new Error(`no single page ${title} in ${this.model().pages.map((page) => page.title).join(', ')}`);
     return only;
+  }
+
+  /** The section of the site's navigation with this title. */
+  navSection(title: string): NavItem {
+    const sections = this.model().nav.filter((item) => item.title === title);
+    const [only] = sections;
+    if (sections.length !== 1 || !only) throw new Error(`no single section ${title} in ${this.model().nav.map((item) => item.title).join(', ')}`);
+    return only;
+  }
+
+  /** Navigation items, one title per line, each indented under its section. */
+  navOutline(items: NavItem[], depth = 0): string {
+    return items.flatMap((item) => ['  '.repeat(depth) + item.title, this.navOutline(item.children, depth + 1)]).filter(Boolean).join('\n');
   }
 
   /** A scenario's steps on a page, one per line, with their doc strings and data tables. */

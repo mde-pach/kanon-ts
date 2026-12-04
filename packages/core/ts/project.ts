@@ -7,7 +7,6 @@ import { binding } from './binding.js';
 
 /**
  * Where a file inside a tests folder sits.
- * @internal
  */
 export interface TestPlace {
   owner: string;
@@ -16,7 +15,6 @@ export interface TestPlace {
 
 /**
  * A project with a `kanon.toml`.
- * @internal
  */
 export interface Project {
   root: string;
@@ -40,7 +38,6 @@ interface ProjectJson {
  * Reads the project that contains `cwd`.
  * @param cwd - A folder inside the project.
  * @returns The project, or `null` when no `kanon.toml` is found.
- * @internal
  */
 export function load(cwd: string): Project | null {
   const text = binding.project(cwd);
@@ -62,7 +59,6 @@ export function load(cwd: string): Project | null {
  * @param project - The project.
  * @param path - An absolute path.
  * @returns The relative path, or `null` outside the project.
- * @internal
  */
 export function relativePath(project: Project, path: string): string | null {
   const found = relative(project.root, resolve(path));
@@ -75,7 +71,6 @@ export function relativePath(project: Project, path: string): string | null {
  * @param project - The project.
  * @param path - A path relative to the root.
  * @returns The owner folder for a file in a tests folder, or the file's own folder.
- * @internal
  */
 export function folderOf(project: Project, path: string): string {
   const place = project.files.get(path);

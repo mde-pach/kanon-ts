@@ -41,7 +41,6 @@ export interface Bdd<Fixtures> {
 
 /**
  * A step definition as Kanon records it.
- * @internal
  */
 export interface Definition {
   id: string;
@@ -60,7 +59,6 @@ const registry = new ParameterTypeRegistry();
 
 /**
  * Every step definition loaded in this process.
- * @internal
  */
 export const definitions: Definition[] = [];
 
@@ -88,7 +86,6 @@ function splitByComma(text: string): string[] {
  * The fixtures a function destructures from its first parameter, the convention vitest uses.
  * @param fn - The function.
  * @returns The fixture names.
- * @internal
  */
 export function fixtureNames(fn: (...args: never[]) => unknown): string[] {
   const source = fn.toString().replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
@@ -123,7 +120,6 @@ function caller(): { file: string; line: number } {
  * @param fn - The step function.
  * @param owner - The extended test it belongs to, if any.
  * @returns The definition.
- * @internal
  */
 export function define(keyword: Keyword, expression: string, fn: StepFunction<never>, owner: unknown = null): Definition {
   const { file, line } = caller();
@@ -148,7 +144,6 @@ export function define(keyword: Keyword, expression: string, fn: StepFunction<ne
  * @typeParam Fixtures - The fixtures of that test.
  * @param owner - The test, such as vitest's `test.extend(...)`; `null` for the runner's own.
  * @returns `Given`, `When` and `Then`.
- * @internal
  */
 export function createBdd<Fixtures = Record<string, unknown>>(owner: unknown = null): Bdd<Fixtures> {
   const keyword =
@@ -162,7 +157,6 @@ const TYPES: Record<string, Keyword | undefined> = { Context: 'Given', Action: '
 
 /**
  * A pickle step matched to its definition, or the reason it cannot run.
- * @internal
  */
 export interface Match {
   step: PickleStep;
@@ -177,7 +171,6 @@ export interface Match {
  * @param pickle - The pickle.
  * @param visible - The definitions the scenario may use.
  * @returns One match per step.
- * @internal
  */
 export function match(pickle: Pickle, visible: Definition[]): Match[] {
   return pickle.steps.map((step) => {
@@ -215,7 +208,6 @@ export function match(pickle: Pickle, visible: Definition[]): Match[] {
  * @param file - The file.
  * @param line - The definition's first line.
  * @returns The comment text, or `null`.
- * @internal
  */
 export function docComment(file: string, line: number): string | null {
   let lines: string[];

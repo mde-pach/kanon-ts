@@ -1,3 +1,5 @@
-# Gherkin port
+# @kanon/core
 
-Parsing with `@cucumber/gherkin` and step definitions with Cucumber Expressions, shared by `@kanon/vitest` and `@kanon/jest`. Their block network, unit isolation and run report are here too, so both runner packages use the same code.
+The code `@kanon/vitest`, `@kanon/jest` and the `kanon` command share: the native binding,
+parsing with `@cucumber/gherkin`, step definitions with Cucumber Expressions, the block network,
+unit isolation, the run report and the documentation model.

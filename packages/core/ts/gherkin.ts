@@ -12,7 +12,6 @@ import { IdGenerator, SourceMediaType, type Envelope } from '@cucumber/messages'
  * @param root - The project root.
  * @param uris - The files to parse, relative to the root, with `/` separators.
  * @returns The envelopes: each file's source, GherkinDocument and Pickles, or its parse errors.
- * @internal
  */
 export function parseEnvelopes(root: string, uris: string[]): Envelope[] {
   return uris.flatMap((uri) => parseFile(root, uri));
@@ -24,7 +23,6 @@ export function parseEnvelopes(root: string, uris: string[]): Envelope[] {
  * @param root - The project root.
  * @param uri - The file, relative to the root.
  * @returns Its envelopes.
- * @internal
  */
 export function parseFile(root: string, uri: string): readonly Envelope[] {
   const next = IdGenerator.incrementing();
@@ -41,7 +39,6 @@ export function parseFile(root: string, uri: string): readonly Envelope[] {
  * @param root - The project root.
  * @param uris - The files to parse, relative to the root.
  * @returns One JSON envelope per line.
- * @internal
  */
 export function parse(root: string, uris: string[]): string {
   return parseEnvelopes(root, uris).map((envelope) => JSON.stringify(envelope)).join('\n') + '\n';

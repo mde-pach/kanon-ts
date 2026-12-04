@@ -54,6 +54,11 @@ Then('the page {string} lists {string}', ({ sample }, title: string, name: strin
   if (!items.some(([entry]) => entry === name)) throw new Error(`${title} lists ${JSON.stringify(items)}`);
 });
 
+Then('the page {string} does not list {string}', ({ sample }, title: string, name: string) => {
+  const items = sample.entries(title);
+  if (items.some(([entry]) => entry === name)) throw new Error(`${title} lists ${JSON.stringify(items)}`);
+});
+
 Then('the page {string} lists {string}: {string}', ({ sample }, title: string, name: string, summary: string) => {
   const items = sample.entries(title);
   if (!items.some(([entry, text]) => entry === name && text === summary)) throw new Error(`${title} lists ${JSON.stringify(items)}`);
@@ -93,3 +98,28 @@ Then('the page {string} lists the scenario {string} from {string}', ({ sample },
 });
 
 Then('no pages are written', ({ sample }) => sample.check(!sample.hasPages()));
+
+Then('on the page {string}, the step {string} opens on its step definition in {string}', ({ sample }, title: string, expression: string, folder: string) => {
+  const source = sample.openedStep(title, expression).detail?.code.source ?? '';
+  if (!source.startsWith(`${folder}/`)) throw new Error(source);
+});
+
+Then('the page {string} shows the support code {string}', ({ sample }, title: string, name: string) => {
+  const headings = sample.page(title).blocks.filter((block) => block.type === 'heading');
+  if (!headings.some((block) => block.id === `support-code-${name.toLowerCase()}`)) throw new Error(JSON.stringify(headings));
+});
+
+Then('the page {string} shows the interface:', ({ sample }, title: string, expected: string) => {
+  const blocks = sample.page(title).blocks;
+  const start = blocks.findIndex((block) => block.type === 'heading' && block.id === 'interface');
+  const block = blocks[start + 1];
+  if (start === -1 || block?.type !== 'code' || block.code.language !== 'console') throw new Error(JSON.stringify(blocks));
+  equal(block.code.code, expected);
+});
+
+Then('the navigation section {string} opens with the page {string}', ({ sample }, section: string, title: string) => {
+  const page = sample.navSection(section).page;
+  if (page !== sample.page(title).id) throw new Error(`${section} opens with ${page}`);
+});
+
+Then('the navigation section {string} holds:', ({ sample }, section: string, expected: string) => equal(sample.navOutline(sample.navSection(section).children), expected));

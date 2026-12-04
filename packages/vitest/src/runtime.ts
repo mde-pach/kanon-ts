@@ -14,7 +14,6 @@ type Runner = (name: string, fn: (context: Record<string, unknown>) => Promise<v
 /**
  * Registers one vitest test per scenario (pickle) of a feature file.
  * @param data - The feature file, parsed, with where it sits and its step files.
- * @internal
  */
 export function runFeature(data: FeatureData): void {
   const feature = scenarios(data, load(data.root));

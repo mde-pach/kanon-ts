@@ -42,4 +42,4 @@ jobs:
       - name: The packages' scenarios, beside their entry points
         run: bun run vitest run
       - name: Kanon's checks on these packages
-        run: node packages/core/dist/cli.js check
+        run: node packages/core/dist/command/index.js check

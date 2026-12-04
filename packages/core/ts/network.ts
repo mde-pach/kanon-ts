@@ -29,7 +29,6 @@ function isList(value: unknown): value is unknown[] {
 /**
  * Starts guarding connections.
  * @param localHosts - The hosts that count as local.
- * @internal
  */
 export function install(localHosts: string[]): void {
   state.localHosts = localHosts;
@@ -59,7 +58,6 @@ export function install(localHosts: string[]): void {
 /**
  * Sets the level of the scenario about to run.
  * @param level - Its level, or `null` for a test that is not a scenario.
- * @internal
  */
 export function setLevel(level: State['level']): void {
   state.level = level;

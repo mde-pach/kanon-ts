@@ -40,6 +40,6 @@ Feature: Tests folders
     When I run "kanon check"
     Then the output is:
       """
-      kanon.toml: entry-point-missing: The entry point "Command line" is declared at src/shop/cli, which is not a folder.
+      kanon.toml: entry-point-missing: The entry point "Command line" is declared at src/shop/cli, which does not exist.
       Found 1 violation.
       """

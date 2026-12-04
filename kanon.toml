@@ -9,15 +9,16 @@ path = "packages/vitest/src"
 
 [[entrypoint]]
 name = "@kanon/jest"
-path = "packages/jest"
+path = "packages/jest/src"
 
 [[entrypoint]]
 name = "@kanon/vitepress"
 path = "packages/vitepress/src"
 
 [[entrypoint]]
-name = "@kanon/core"
-path = "packages/core/ts"
+name = "kanon command"
+path = "packages/core/ts/command"
+interface_docs = "kanon --help"
 
 [docs]
 include = ["docs/guides/getting-started.md", "docs/guides/documentation-site.md", "docs/guides/contributing.md"]

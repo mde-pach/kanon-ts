@@ -9,9 +9,9 @@ const schema = JSON.parse(readFileSync(new URL('core/schema/pages.schema.json', 
 const types = await compile(schema, 'Site', {
   bannerComment:
     '/**\n * The documentation model, `pages.json`, that Kanon\'s core writes and each package renders.\n' +
-    ' * Generated from the core\'s JSON Schema by `scripts/generate-model.mjs`: do not edit.\n * @packageDocumentation\n * @internal\n */',
+    ' * Generated from the core\'s JSON Schema by `scripts/generate-model.mjs`: do not edit.\n * @packageDocumentation\n */',
   additionalProperties: false,
-  unreachableDefinitions: true,
+  unreachableDefinitions: false,
   style: { singleQuote: true, printWidth: 120 },
 });
 writeFileSync(new URL('packages/core/ts/model.ts', root), types);

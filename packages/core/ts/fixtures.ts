@@ -11,7 +11,6 @@ import { relativePath, type Project } from './project.js';
 
 /**
  * A fixture, in the form the core reads.
- * @internal
  */
 export interface FixtureReport {
   name: string;
@@ -100,10 +99,10 @@ function nameOf(property: ts.ObjectLiteralElementLike): string | null {
  * @param files - The step definition files, absolute.
  * @param wanted - The fixtures the steps receive.
  * @returns What is known of each fixture found.
- * @internal
  */
 export function findFixtures(project: Project, files: string[], wanted: string[]): FixtureReport[] {
-  const definitions = new Map<string, Found>();
+  // Several folders may each define a fixture of the same name: all of them are reported.
+  const definitions = new Map<string, Found[]>();
   const queue = [...new Set(files)];
   const read = new Set<string>();
   while (queue.length > 0) {
@@ -132,7 +131,9 @@ export function findFixtures(project: Project, files: string[], wanted: string[]
         for (const property of node.arguments[0].properties) {
           const name = nameOf(property);
           const value = ts.isPropertyAssignment(property) ? property.initializer : undefined;
-          if (name && !definitions.has(name)) definitions.set(name, { file, property, value });
+          if (name && !definitions.get(name)?.some((found) => found.file === file)) {
+            definitions.set(name, [...(definitions.get(name) ?? []), { file, property, value }]);
+          }
         }
       }
       ts.forEachChild(node, visit);
@@ -146,21 +147,21 @@ export function findFixtures(project: Project, files: string[], wanted: string[]
     const name = pending.shift();
     if (name === undefined || done.has(name)) continue;
     done.add(name);
-    const found = definitions.get(name);
-    if (!found) continue;
-    const text = found.property.getSourceFile().getFullText();
-    const uses = usesOf(functionOf(found.value) ?? (ts.isMethodDeclaration(found.property) ? found.property : null));
-    reports.push({
-      name,
-      path: relativePath(project, found.file),
-      line: found.property.getSourceFile().getLineAndCharacterOfPosition(found.property.getStart()).line + 1,
-      scope: scopeOf(found.value),
-      uses,
-      doc: docOf(found.property, text),
-      library: null,
-      library_docs: null,
-    });
-    pending.push(...uses);
+    for (const found of definitions.get(name) ?? []) {
+      const text = found.property.getSourceFile().getFullText();
+      const uses = usesOf(functionOf(found.value) ?? (ts.isMethodDeclaration(found.property) ? found.property : null));
+      reports.push({
+        name,
+        path: relativePath(project, found.file),
+        line: found.property.getSourceFile().getLineAndCharacterOfPosition(found.property.getStart()).line + 1,
+        scope: scopeOf(found.value),
+        uses,
+        doc: docOf(found.property, text),
+        library: null,
+        library_docs: null,
+      });
+      pending.push(...uses);
+    }
   }
   return reports;
 }

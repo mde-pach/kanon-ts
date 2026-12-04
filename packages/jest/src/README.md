@@ -1,4 +1,5 @@
-# @kanon/jest runtime
+# @kanon/jest
 
-What the preset loads: the transformer that turns a feature file into tests, the reporter, and
-the step keywords.
+Runs Gherkin scenarios as Jest tests, through its preset, with `NODE_OPTIONS=--experimental-vm-modules`.
+Jest has no `test.extend`, so steps receive an empty object first, then the values their Cucumber
+Expression matched.

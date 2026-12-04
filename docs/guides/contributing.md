@@ -16,7 +16,7 @@ Then, from the repository's root:
 
 ```sh
 bun run vitest run                     # the scenarios beside each entry point
-node packages/core/dist/cli.js check   # Kanon's checks, from this build
+node packages/core/dist/command/index.js check   # Kanon's checks, from this build
 bun run lint && bun run typecheck      # typescript-eslint and tsc
 ```
 

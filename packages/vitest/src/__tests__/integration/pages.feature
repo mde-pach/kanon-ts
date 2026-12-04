@@ -130,6 +130,164 @@ Feature: Pages come only from a passing run
     And the page "Basket" ends with the fixture "basket", documented "A new, empty basket. It has no owner."
     And on the page "Basket", the fixture "basket" shows its code, without its doc comment
 
+  Scenario: Each step opens on its own step definition
+    Given step definitions in "src/front/__tests__/unit":
+      | keyword | expression      |
+      | When    | a customer pays |
+    And the file "src/front/__tests__/unit/payment.feature":
+      """
+      Feature: Payment
+        Scenario: Paying
+          When a customer pays
+      """
+    And the file "src/shop/__tests__/unit/cart.feature":
+      """
+      Feature: Cart
+        Scenario: A new cart is empty
+          Given a new cart
+      """
+    When the tests run and pages are written
+    Then 2 scenarios pass
+    And on the page "Payment", the step "a customer pays" opens on its step definition in "src/front/__tests__/unit"
+    And on the page "Cart", the step "a new cart" opens on its step definition in "src/shop/__tests__/unit"
+
+  Scenario: A fixture outside the tests folders is the project's own
+    Given the file "fixtures.ts":
+      """
+      import { test } from 'vitest';
+
+      /** Books on a shelf, none yet. */
+      export class Shelf {
+        books: string[] = [];
+      }
+
+      export const it = test.extend<{ shelf: string[] }>({
+        /** An empty shelf's books. */
+        // eslint-disable-next-line no-empty-pattern
+        shelf: async ({}, use) => {
+          await use(new Shelf().books);
+        },
+      });
+      """
+    And the file "src/shop/__tests__/unit/steps_shelf.ts":
+      """
+      import { createBdd } from '@kanon/vitest';
+      import { it } from '../../../../fixtures';
+
+      const { Given } = createBdd(it);
+
+      Given('an empty shelf', ({ shelf }) => {
+        if (shelf.length !== 0) throw new Error('not empty');
+      });
+      """
+    And the file "src/shop/__tests__/unit/shelf.feature":
+      """
+      Feature: Shelf
+        Scenario: A shelf starts empty
+          Given an empty shelf
+      """
+    When the tests run and pages are written
+    Then 1 scenario passes
+    And the page "Shelf" ends with the fixture "shelf", documented "An empty shelf's books."
+    And the page "Shelf" shows the support code "Shelf"
+
+  Scenario: Folders may each define a fixture of the same name
+    Given a fixture "basket" in "src/shop/__tests__/unit" documented "The shop's basket."
+    And a step definition "an empty basket" in "src/shop/__tests__/unit" that uses the fixture "basket"
+    And the file "src/shop/__tests__/unit/basket.feature":
+      """
+      Feature: Basket
+        Scenario: A basket starts empty
+          Given an empty basket
+      """
+    And a fixture "basket" in "src/front/__tests__/unit" documented "The front's basket."
+    And a step definition "a front basket" in "src/front/__tests__/unit" that uses the fixture "basket"
+    And the file "src/front/__tests__/unit/front.feature":
+      """
+      Feature: Front
+        Scenario: The front basket starts empty
+          Given a front basket
+      """
+    When the tests run and pages are written
+    Then 2 scenarios pass
+    And the page "Basket" ends with the fixture "basket", documented "The shop's basket."
+    And the page "Front" ends with the fixture "basket", documented "The front's basket."
+
+  Scenario: An entry point may be a file
+    Given the file "kanon.toml":
+      """
+      [[entrypoint]]
+      name = "Shop"
+      path = "src/shop"
+
+      [[entrypoint]]
+      name = "shop command"
+      path = "src/shop/cli.ts"
+      """
+    And the file "src/shop/cli.ts":
+      """
+      /**
+       * The shop's command line.
+       *
+       * @packageDocumentation
+       */
+
+      export function main(): void {}
+      """
+    And the file "src/shop/cart.ts":
+      """
+      /** Carts. */
+      export function cart(): string[] {
+        return [];
+      }
+      """
+    And step definitions in "src/shop/__tests__/integration":
+      | keyword | expression            |
+      | When    | a customer checks out |
+      | When    | the shop is listed    |
+    And the file "src/shop/__tests__/integration/cli.feature":
+      """
+      Feature: Listing
+        Scenario: Listing the shop
+          When the shop is listed
+      """
+    And the file "src/shop/__tests__/integration/checkout.feature":
+      """
+      Feature: Checkout
+        Scenario: Checking out
+          When a customer checks out
+      """
+    When the tests run and pages are written
+    Then the page "Entry points" lists "shop command"
+    And the page "shop command" shows the text "The shop's command line."
+    And the page "shop command" lists "Listing"
+    And the page "Shop" lists "Checkout"
+    And the page "Shop" does not list "Listing"
+
+  Scenario: An entry point's interface command shows what it prints
+    Given the file "kanon.toml":
+      """
+      [[entrypoint]]
+      name = "Shop front"
+      path = "src/front"
+      interface_docs = "echo Usage: shop"
+      """
+    And step definitions in "src/front/__tests__/integration":
+      | keyword | expression            |
+      | When    | a customer checks out |
+    And the file "src/front/__tests__/integration/checkout.feature":
+      """
+      Feature: Checkout
+        Scenario: Checking out
+          When a customer checks out
+      """
+    When the tests run and pages are written
+    Then the page "Shop front" shows the interface:
+      """
+      $ echo Usage: shop
+      Usage: shop
+      """
+
   Scenario: A failing run writes no pages
     Given the file "src/shop/__tests__/unit/cart.feature":
       """
@@ -142,3 +300,48 @@ Feature: Pages come only from a passing run
     When the tests run and pages are written
     Then 1 scenario fails
     And no pages are written
+
+  Scenario: The README is the home page, and the hand-written documents are the guides
+    Given the file "README.md":
+      """
+      # Corner shop
+
+      Sells what the customers picked.
+      """
+    And the file "docs/index.md":
+      """
+      # Using the shop
+
+      Start with [getting started](getting-started.md).
+      """
+    And the file "docs/getting-started.md":
+      """
+      # Getting started
+      """
+    And the file "docs/howto/refunds.md":
+      """
+      # Refunds
+      """
+    And the file "kanon.toml":
+      """
+      [docs]
+      include = ["docs/getting-started.md", "docs/howto"]
+      """
+    And the file "src/shop/__tests__/unit/cart.feature":
+      """
+      Feature: Cart
+
+        Scenario: A new cart is empty
+          Given a new cart
+          Then the cart holds 0 items
+      """
+    When the tests run and pages are written
+    Then the page "Corner shop" shows the text "Sells what the customers picked."
+    And the navigation section "Guides" opens with the page "Using the shop"
+    And the navigation section "Guides" holds:
+      """
+      Getting started
+      Howto
+        Refunds
+      """
+    And the page "Using the shop" shows the text "[getting started](../getting-started.md)"

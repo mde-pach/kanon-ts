@@ -110,6 +110,27 @@ Feature: Pages come only from a passing run
     Then the page "Entry points" lists "Shop front"
     And the page "Shop front" lists "Checkout": "A customer pays for their cart."
 
+  Scenario: Each step opens on its own step definition
+    Given step definitions in "src/front/__tests__/unit":
+      | keyword | expression      |
+      | When    | a customer pays |
+    And the file "src/front/__tests__/unit/payment.feature":
+      """
+      Feature: Payment
+        Scenario: Paying
+          When a customer pays
+      """
+    And the file "src/shop/__tests__/unit/cart.feature":
+      """
+      Feature: Cart
+        Scenario: A new cart is empty
+          Given a new cart
+      """
+    When the tests run and pages are written
+    Then 2 scenarios pass
+    And on the page "Payment", the step "a customer pays" opens on its step definition in "src/front/__tests__/unit"
+    And on the page "Cart", the step "a new cart" opens on its step definition in "src/shop/__tests__/unit"
+
   Scenario: A failing run writes no pages
     Given the file "src/shop/__tests__/unit/cart.feature":
       """
@@ -122,3 +143,48 @@ Feature: Pages come only from a passing run
     When the tests run and pages are written
     Then 1 scenario fails
     And no pages are written
+
+  Scenario: The README is the home page, and the hand-written documents are the guides
+    Given the file "README.md":
+      """
+      # Corner shop
+
+      Sells what the customers picked.
+      """
+    And the file "docs/index.md":
+      """
+      # Using the shop
+
+      Start with [getting started](getting-started.md).
+      """
+    And the file "docs/getting-started.md":
+      """
+      # Getting started
+      """
+    And the file "docs/howto/refunds.md":
+      """
+      # Refunds
+      """
+    And the file "kanon.toml":
+      """
+      [docs]
+      include = ["docs/getting-started.md", "docs/howto"]
+      """
+    And the file "src/shop/__tests__/unit/cart.feature":
+      """
+      Feature: Cart
+
+        Scenario: A new cart is empty
+          Given a new cart
+          Then the cart holds 0 items
+      """
+    When the tests run and pages are written
+    Then the page "Corner shop" shows the text "Sells what the customers picked."
+    And the navigation section "Guides" opens with the page "Using the shop"
+    And the navigation section "Guides" holds:
+      """
+      Getting started
+      Howto
+        Refunds
+      """
+    And the page "Using the shop" shows the text "[getting started](../getting-started.md)"

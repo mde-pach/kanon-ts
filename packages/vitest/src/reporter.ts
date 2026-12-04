@@ -8,7 +8,6 @@ import { finish } from '@kanon/core/report';
 
 /**
  * A vitest reporter for Kanon's run report and documentation model.
- * @internal
  */
 export class KanonReporter {
   constructor(
